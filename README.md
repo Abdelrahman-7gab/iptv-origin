@@ -36,6 +36,22 @@ provider as on the TV. Home has a Live TV row and a row for each provider catego
 and Search splits its results into Movies, Series and Live TV. The phone app is built on stremio-origin's
 [android-phone](https://github.com/stremio-origin/android-phone) app (GPL-3.0), by way of AIOStreams Origin.
 
+## Install on Android TV with Downloader
+The easiest way: no computer, nothing to type but a number.
+
+**Downloader code: ______**
+
+1. On the TV, install **Downloader** (by AFTVnews) from the Google Play Store or Amazon Appstore.
+2. Allow it to install apps: Settings → Apps → Security & restrictions (Fire TV: Settings → My Fire TV →
+   Developer options) → **Unknown sources** → turn on **Downloader**.
+3. Open Downloader, type the code above in the address box and press **Go**. (Instead of the code you can type
+   the full address: `https://github.com/Abdelrahman-7gab/iptv-origin/releases/latest/download/iptv-origin-androidtv.apk`)
+4. When it finishes downloading, press **Install**, then **Open**. Downloader offers to delete the file afterwards:
+   say yes.
+
+The code always gets the newest Android TV version. To update later, do the same again, or use the app's own
+update notice.
+
 ## Install on your TV
 You need an LG account and the TV in Developer Mode:
 1. On the TV, install **Developer Mode** from the LG Content Store and sign in with your LG account.
@@ -71,6 +87,8 @@ tools/build.sh mac --run   # Mac preview (needs Homebrew sdl2)
 tools/build.sh webos       # the TV binary
 tools/package.sh           # build/<id>_<version>_arm.ipk
 tests/iptv/run.sh          # the IPTV addon against the mock provider
+tools/release-all.sh       # every release file into build/release-<version>/
+tools/tv-link.sh v<version> # after publishing ANY release (phone-only too): attaches iptv-origin-androidtv.apk, the Downloader link
 ```
 Every build is IPTV-only (`-DSB_IPTV=1 -DSB_IPTVONLY=1`). The AIOStreams code from upstream is still in the tree,
 but this build never uses it, which keeps merges from aiostreams-origin simple. `tools/make-icons.py` draws the icon.
