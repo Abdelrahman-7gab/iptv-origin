@@ -28,9 +28,6 @@
 #if defined(SB_ANDROIDTV)
 #define SB_PKG_PREFIX "iptv-origin-androidtv_"
 #define SB_PKG_TAIL ".apk"
-#elif defined(SB_TIZEN)
-#define SB_PKG_PREFIX "iptv-origin-tizen_"
-#define SB_PKG_TAIL ".wgt"
 #else
 #define SB_PKG_TAIL "_arm.ipk"
 #endif
