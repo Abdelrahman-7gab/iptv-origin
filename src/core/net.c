@@ -186,8 +186,9 @@ static void tls_prefs(CURL *c) {
   (void)c;
 #endif
 }
+static int netOk; /* curl found whole (net_init): a half-found one is never called */
 static CURL *thread_handle(int *keep) {
-  *keep = f_easy_reset != NULL;
+  *keep = f_easy_reset != NULL; if (!netOk) return NULL;
 #ifdef SB_TPK
   CURL *cur = get_tlsCurl();
   CURL *c = *keep && cur ? cur : f_easy_init(); if (!c) return NULL;
@@ -304,11 +305,13 @@ static void ssl_locks(void) {
 int net_init(const char *ca) {
   static int done; if (done) return 1; done = 1; /* (once: the crash report may start it early, before the window) */
   (void)ua(); /* made once here, before any worker thread reads it */
-  if (!resolve()) return 0;
+  if (!resolve()) { /* no curl: the workers still run, so every request is answered (status 0, "no connection") instead of never */
+    for (int i = 0; i < WORKERS; i++) { pthread_t t; pthread_create(&t, NULL, worker, (void *)(size_t)i); pthread_detach(t); }
+    { pthread_t t; pthread_create(&t, NULL, file_worker, NULL); pthread_detach(t); } return 0; }
 #ifndef SB_MAC
   ssl_locks(); /* before the first request and the worker threads */
 #endif
-  f_global_init(CURL_GLOBAL_ALL);
+  netOk = 1; f_global_init(CURL_GLOBAL_ALL);
   share_start(); /* (after the global init, before any worker) */
   if (ca) snprintf(caPath, sizeof caPath, "%s", ca);
   for (int i = 0; i < WORKERS; i++) { pthread_t t; pthread_create(&t, NULL, worker, (void *)(size_t)i); pthread_detach(t); }
@@ -422,7 +425,7 @@ unsigned char *net_fetch_sync_hdr(const char *url, const char *hdr, size_t *len,
 /* a POST that blocks (its own handle, nothing shared with the other requests): for the crash report, which may run
    before the app's own requests start. The status (0: no answer); nothing is kept of the answer */
 int net_post_sync(const char *url, const char *const *headers, const void *body, size_t len, int timeoutMs) {
-  if (!f_easy_init) return 0; CURL *c = f_easy_init(); if (!c) return 0;
+  if (!netOk) return 0; CURL *c = f_easy_init(); if (!c) return 0;
   struct curl_slist *hs = NULL; for (int i = 0; headers && headers[i]; i++) hs = f_slist_append(hs, headers[i]);
   Req r; memset(&r, 0, sizeof r);
   f_easy_setopt(c, CURLOPT_URL, url); f_easy_setopt(c, CURLOPT_POST, 1L); f_easy_setopt(c, CURLOPT_POSTFIELDS, body); f_easy_setopt(c, CURLOPT_POSTFIELDSIZE, (long)len);
@@ -439,7 +442,7 @@ int net_post_sync(const char *url, const char *const *headers, const void *body,
 NetResp net_request(const char *method, const char *url, const char *const *headers, const char *body, size_t body_len) {
   NetResp out = { 0, NULL, 0, NULL };
   if (url && mock_match(url)) return mock_request(method, url, body, body_len);
-  if ((!f_easy_init && !resolve()) || !url) return out;
+  if (!netOk || !url) return out;
   int keep; CURL *c = thread_handle(&keep); if (!c) return out;
   Req r; memset(&r, 0, sizeof r); struct curl_slist *hs = NULL;
   for (int i = 0; headers && headers[i]; i++) hs = f_slist_append(hs, headers[i]);
@@ -468,7 +471,7 @@ typedef struct { NetSink sink; void *ud; int stopped; } StreamCtx;
 static size_t stream_data(char *p, size_t s, size_t n, void *ud) { StreamCtx *x = ud; if (!x->sink((const unsigned char *)p, s * n, x->ud)) { x->stopped = 1; return 0; } return s * n; }
 static int stream_poll(void *ud, curl_off_t a, curl_off_t b, curl_off_t c, curl_off_t d) { (void)a; (void)b; (void)c; (void)d; StreamCtx *x = ud; if (!x->sink(NULL, 0, x->ud)) { x->stopped = 1; return 1; } return 0; } /* a stalled transfer can still be stopped */
 int net_stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud) {
-  if (!f_easy_init && !resolve()) return 0;
+  if (!netOk) return 0;
   CURL *c = f_easy_init(); if (!c) return 0;
   StreamCtx x = { sink, ud, 0 };
   f_easy_setopt(c, CURLOPT_URL, url); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, stream_data); f_easy_setopt(c, CURLOPT_WRITEDATA, &x); struct curl_slist *pin = ts_pin(c, url);
@@ -492,7 +495,7 @@ int net_pipe_sync(const char *url, const char *headers, int head, NetHdrSink hs,
 int net_pipe_sync_ct(const char *url, const char *headers, int head, NetHdrSink hs, NetSink sink, void *ud, int stallSec, long connectMs) {
   if (mock_match(url)) { NetResp m = mock_request(head ? "HEAD" : "GET", url, NULL, 0); char l[32]; snprintf(l, sizeof l, "HTTP/1.1 %d", m.status); if (hs) hs(l, ud); int r = m.status; /* (development, AIO_MOCK=1: the mock's streams, for the channels' checks) */
     if (!head && m.len && sink && !sink((const unsigned char *)m.body, m.len, ud)) r = -1; free(m.body); free(m.final_url); return r; }
-  if (!f_easy_init && !resolve()) return 0;
+  if (!netOk) return 0;
   CURL *c = f_easy_init(); if (!c) return 0;
   PipeCtx x = { hs, sink, ud, 0 }; struct curl_slist *sl = NULL;
   char *hd = headers ? strdup(headers) : NULL; for (char *h = hd, *nl; h && *h; h = nl ? nl + 1 : NULL) { nl = strchr(h, '\n'); if (nl) *nl = 0; if (*h) sl = f_slist_append(sl, h); }
@@ -520,7 +523,7 @@ static const char *probe_kind(const ProbeHead *h) {
   if (h->n >= 8 && !memcmp(b + 4, "ftyp", 4)) return "MP4"; if (h->n >= 3 && b[0] == 0xff && b[1] == 0xd8) return "JPEG"; if (h->n >= 4 && !memcmp(b + 1, "PNG", 3)) return "PNG";
   if (h->n >= 4 && !memcmp(b, "RIFF", 4)) return "WebP"; if (b[0] == '<' || b[0] == '{') return "text (a page or an error)"; return "something else"; }
 void net_probe(const char *tag, const char *url) {
-  if (!f_easy_init && !resolve()) return;
+  if (!netOk) return;
   char cur[SB_URL_MAX]; snprintf(cur, sizeof cur, "%s", url);
   for (int hop = 0; hop < 6; hop++) {
     char host[256], ip1[16] = "", ip8[16] = ""; int port = 0, ttl = 0; if (!url_host(cur, host, sizeof host, &port)) { fprintf(stderr, "[probe] %s hop %d: no host in the link\n", tag, hop); return; }
@@ -561,7 +564,7 @@ static size_t range_data(char *p, size_t s, size_t n, void *ud) {
   if (r->status == 206) { r->extra += (long)add - take; return r->extra > 65536 ? 0 : add; } /* the part asked for: read to its end, so the connection is kept for the next one (stopping it short closed it: a new TLS handshake for every read, seconds each on a TV); a server sending far past it is stopped */
   return r->got >= r->len ? 0 : add;                                      /* a 200 for the whole file: stopped once it has what was asked */
 }
-NetRange *net_range_new(void) { if (!f_easy_init && !resolve()) return NULL; NetRange *r = calloc(1, sizeof *r); r->c = f_easy_init(); if (!r->c) { free(r); return NULL; } return r; }
+NetRange *net_range_new(void) { if (!netOk) return NULL; NetRange *r = calloc(1, sizeof *r); r->c = f_easy_init(); if (!r->c) { free(r); return NULL; } return r; }
 void net_range_free(NetRange *r) { if (!r) return; if (r->c) f_easy_cleanup(r->c); free(r->orig); free(r->eff); free(r); }
 static int range_once(NetRange *h, const char *url, long long start, long len, unsigned char **out, long *got, long long *total, int *httpStatus, int timeoutMs) {
   *out = NULL; *got = 0; if (total) *total = -1; if (httpStatus) *httpStatus = 0;

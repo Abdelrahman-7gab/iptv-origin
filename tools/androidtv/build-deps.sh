@@ -46,11 +46,13 @@ if [ ! -f "$OUT/lib/libmbedtls.a" ]; then
   cp "$W"/mbedtls-prefix/lib/*.a "$OUT/lib/"; cp -R "$W"/mbedtls-prefix/include/* "$OUT/include/"
   rm -f "$OUT/lib/libcurl.so"   # (curl links mbedTLS in: made again with it)
 fi
+# curl's functions must be visible: the app opens libcurl.so by name and looks them up (a static curl hides them by default)
+if [ -f "$OUT/lib/libcurl.so" ] && ! "$NBIN/llvm-nm" -D --defined-only "$OUT/lib/libcurl.so" | grep -q " curl_easy_init$"; then rm -f "$OUT/lib/libcurl.so"; fi
 if [ ! -f "$OUT/lib/libcurl.so" ]; then
   echo "== curl ($ABI)"
   rm -rf "$W/curl"; mkdir -p "$W/curl"; tar -xJf "$PRIV/src/curl-8.11.1.tar.xz" -C "$W/curl" --strip-components 1
   (cd "$W/curl" && ./configure --host=$TRIPLE CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC $FL" CPPFLAGS="-I$W/mbedtls-prefix/include" LDFLAGS="-L$W/mbedtls-prefix/lib" \
-     --disable-shared --enable-static --with-pic --with-mbedtls="$W/mbedtls-prefix" --with-zlib --enable-websockets --disable-threaded-resolver \
+     --disable-shared --enable-static --disable-symbol-hiding --with-pic --with-mbedtls="$W/mbedtls-prefix" --with-zlib --enable-websockets --disable-threaded-resolver \
      --without-libpsl --without-libssh2 --without-nghttp2 --without-brotli --without-zstd --without-libidn2 --disable-ldap --disable-ldaps \
      --without-ca-bundle --without-ca-path --without-ca-fallback --disable-docs --disable-manual >/dev/null && make -C lib $J >/dev/null)
   $CC -shared -o "$OUT/lib/libcurl.so" -Wl,-soname,libcurl.so -Wl,--whole-archive "$W/curl/lib/.libs/libcurl.a" -Wl,--no-whole-archive \

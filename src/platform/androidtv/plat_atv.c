@@ -213,7 +213,7 @@ const char *plat_data_dir(void) { return dataDir; }
 /* the drawing surface's size is fixed by Java before SDL makes the surface (MainActivity.drawLines: 1280x720 on a box
    found weak, else 1920x1080); the window takes that size (main.c reads it back) */
 void plat_window_size(int *w, int *h, Uint32 *flags) { *w = 1920; *h = 1080; *flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN; }
-int plat_text_input(void) { return 0; }   /* a remote, no keyboard: the app draws its own */
+int plat_text_input(void) { return 1; }   /* Android's own keyboard (Gboard): an active text field, so the phone remote, a Bluetooth keyboard and voice can type into it */
 const char *plat_device_name(void) { return devName; }
 static int meminfo(const char *key) { FILE *f = fopen("/proc/meminfo", "r"); if (!f) return -1; char l[160]; int v = -1; size_t kl = strlen(key);
   while (fgets(l, sizeof l, f)) if (!strncmp(l, key, kl)) { long kb = atol(l + kl); v = (int)(kb / 1024); break; } fclose(f); return v; }
