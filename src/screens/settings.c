@@ -255,7 +255,7 @@ static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_a
 static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
-  if (!SB_IPTVONLY) playS[n++] = playBase[4]; /* (IPTV Origin: one version a title, no AIOStreams order) */ if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */
+  playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */
   { int binge = strcmp(store_get("bingeWatch", "true"), "false") != 0, prompt = strcmp(store_get("nextPrompt", "credits"), "off") != 0; /* AIOStreams' playback settings (core/aioprefs.c keeps them in step with the server) */
     if (binge && !SB_IPTVONLY) playS[n++] = playBase[17]; playS[n++] = playBase[18]; if (prompt) { playS[n++] = playBase[19]; if (binge) playS[n++] = playBase[20]; } if (binge) playS[n++] = playBase[21];
     if (!SB_IPTVONLY) playS[n++] = playBase[16]; playS[n++] = playBase[8]; playS[n++] = playBase[22]; } /* (the fallback under Auto-play next episode, Find versions after the next-episode rows) */
@@ -305,7 +305,8 @@ static void build(void) {
   set_s(&playBase[2], "aspectMode", "Picture size", "Original, fill the screen or zoom", ASPECT, 3, "fit");
   set_s(&playBase[3], "bgTrailer", "Trailers on Home", "A title's trailer plays once you rest on it a moment", OO, 2, look_def("bgTrailer"));
   set_s(&lookB[3], "trailerPlace", "Where", "Behind Home fills the screen; In the poster grows the poster you rest on", TRP, 2, look_def("trailerPlace")); lookB[3].sub = 1;
-  set_s(&playBase[4], "autoPlayFirst", "Auto-play the first version", "Play starts the first version in your AIOStreams order. Hold OK on Play to choose one", OO, 2, "false");
+  if (SB_IPTVONLY) set_s(&playBase[4], "autoPlayFirst", "Auto-play the first source", "Play starts the first source straight away. Hold OK on Play to choose one", OO, 2, "true");
+  else set_s(&playBase[4], "autoPlayFirst", "Auto-play the first version", "Play starts the first version in your AIOStreams order. Hold OK on Play to choose one", OO, 2, "false");
   set_s(&playBase[15], "playFromHome", "Play from Home", "OK on a poster starts it at once; hold OK for its page", OO, 2, "false"); playBase[15].sub = 1;
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */

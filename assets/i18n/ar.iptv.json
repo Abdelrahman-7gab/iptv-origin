@@ -21,5 +21,7 @@
  "That address is not an M3U playlist.": "هذا العنوان ليس قائمة M3U.",
  "The playlist has no entries.": "القائمة فارغة.",
  "Updated": "آخر تحديث",
- "Updating…": "جارٍ التحديث…"
+ "Updating…": "جارٍ التحديث…",
+ "Auto-play the first source": "تشغيل المصدر الأول تلقائيًا",
+ "Play starts the first source straight away. Hold OK on Play to choose one": "يبدأ زر التشغيل المصدر الأول مباشرة. اضغط مطولًا على OK فوق تشغيل لاختيار مصدر"
 }

@@ -1,6 +1,6 @@
 {
   "id": "io.github.abdelrahman7gab.iptvorigin",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "vendor": "IPTV Origin",
   "type": "native",
   "main": "aiostreams",
