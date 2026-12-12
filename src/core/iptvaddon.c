@@ -143,13 +143,13 @@ static int x_list(const IptvConf *c, Db *d, int kind, const char *catAction, con
   Ctx x = { d, kind, NULL, 0, -1, NULL }; JF cf[2] = { { "category_id", vbuf[0], sizeof vbuf[0] }, { "category_name", vbuf[1], sizeof vbuf[1] } };
   x.hn = 1024; while (x.hn < (int)(len / 40)) x.hn <<= 1; x.H = malloc(sizeof(int) * (size_t)x.hn); if (!x.H) { free(b); return 0; } for (int i = 0; i < x.hn; i++) x.H[i] = -1;
   if (b) jrows(b, cf, 2, row_cat, &x); free(b); /* (no categories: every entry "Uncategorized") */
-  b = api(c, action, NULL, &st, &len, 90000); if (!b) { free(x.H); say(err, ecap, st, action); return 0; }
+  b = api(c, action, NULL, &st, &len, 300000); /* (a big provider builds its series list slowly: 90 s was not enough) */ if (!b) { free(x.H); say(err, ecap, st, action); return 0; }
   JF ef[6] = { { idk, vbuf[0], 32 }, { "name", vbuf[1], sizeof vbuf[1] }, { iconk, vbuf[2], sizeof vbuf[2] }, { "category_id", vbuf[3], 64 }, { extrak, vbuf[4], 256 }, { addk, vbuf[5], 32 } };
   int n = jrows(b, ef, 6, row_ent, &x); free(b); free(x.H);
   if (n < 0) { snprintf(err, ecap, "The server's answer is not a list (%s).", action); return 0; }
   return 1; }
 static int cmp_new(const void *a, const void *b) { const Ent *x = a, *y = b; return y->t > x->t ? 1 : y->t < x->t ? -1 : 0; }
-static int x_fetch(const IptvConf *c, Db *d, char *err, size_t ecap) {
+static int x_fetch(const IptvConf *c, Db *d, char *err, size_t ecap, int series) {
   int st; size_t len; char *b = api(c, NULL, NULL, &st, &len, 20000); if (!b) { say(err, ecap, st, "sign-in"); return 0; }
   cJSON *j = cJSON_Parse(b); free(b); cJSON *ui = cJSON_GetObjectItem(j, "user_info"), *au = cJSON_GetObjectItem(ui, "auth");
   int auth = cJSON_IsNumber(au) ? au->valueint : cJSON_IsString(au) ? atoi(au->valuestring) : cJSON_IsBool(au) ? cJSON_IsTrue(au) : -1;
@@ -161,7 +161,7 @@ static int x_fetch(const IptvConf *c, Db *d, char *err, size_t ecap) {
   if (!x_list(c, d, K_LIVE, "get_live_categories", "get_live_streams", "stream_id", "stream_icon", "epg_channel_id", "added", err, ecap)) return 0;
   char e2[200]; /* films and series are optional: a provider without them still has its channels */
   if (!x_list(c, d, K_VOD, "get_vod_categories", "get_vod_streams", "stream_id", "stream_icon", "container_extension", "added", e2, sizeof e2)) fprintf(stderr, "[iptv] no films: %s\n", e2);
-  if (!x_list(c, d, K_SER, "get_series_categories", "get_series", "series_id", "cover", "plot_none", "last_modified", e2, sizeof e2)) fprintf(stderr, "[iptv] no series: %s\n", e2);
+  if (series && !x_list(c, d, K_SER, "get_series_categories", "get_series", "series_id", "cover", "plot_none", "last_modified", e2, sizeof e2)) fprintf(stderr, "[iptv] no series: %s\n", e2);
   qsort(d->e[K_VOD].v, (size_t)d->e[K_VOD].n, sizeof(Ent), cmp_new); qsort(d->e[K_SER].v, (size_t)d->e[K_SER].n, sizeof(Ent), cmp_new); /* (newest first, as the reference addon) */
   return 1; }
 
@@ -211,24 +211,24 @@ static int m_fetch(const IptvConf *c, Db *d, char *err, size_t ecap) {
 static void cache_write(const Db *d) {
   char p[1200], t[1210]; cpath(p, sizeof p, "iptv.cache"); snprintf(t, sizeof t, "%s.tmp", p);
   int fd = open(t, O_WRONLY | O_CREAT | O_TRUNC, 0600); if (fd < 0) return; FILE *f = fdopen(fd, "wb"); if (!f) { close(fd); return; }
-  int ok = fwrite("IPTV1", 1, 6, f) == 6 && fwrite(&d->type, sizeof d->type, 1, f) && fwrite(&d->at, sizeof d->at, 1, f) && fwrite(&d->sig, sizeof d->sig, 1, f) && fwrite(&d->used, sizeof d->used, 1, f) && fwrite(d->p, 1, d->used, f) == d->used;
+  int ok = fwrite("IPTV2", 1, 6, f) == 6 && fwrite(&d->type, sizeof d->type, 1, f) && fwrite(&d->at, sizeof d->at, 1, f) && fwrite(&d->sig, sizeof d->sig, 1, f) && fwrite(&d->used, sizeof d->used, 1, f) && fwrite(d->p, 1, d->used, f) == d->used;
   for (int i = 0; i < NK + 3 && ok; i++) { const Arr *a = i < NK ? &d->e[i] : &d->c[i - NK]; ok = fwrite(&a->n, sizeof a->n, 1, f) && (!a->n || fwrite(a->v, sizeof(Ent), (size_t)a->n, f) == (size_t)a->n); }
   ok = !fclose(f) && ok; if (ok) rename(t, p); else unlink(t); }
 static Db *cache_read(unsigned sig) {
   char p[1200]; cpath(p, sizeof p, "iptv.cache"); FILE *f = fopen(p, "rb"); if (!f) return NULL; Db *d = calloc(1, sizeof *d); char mg[6]; int ok = d != NULL;
-  ok = ok && fread(mg, 1, 6, f) == 6 && !memcmp(mg, "IPTV1", 6) && fread(&d->type, sizeof d->type, 1, f) && fread(&d->at, sizeof d->at, 1, f) && fread(&d->sig, sizeof d->sig, 1, f) && d->sig == sig && fread(&d->used, sizeof d->used, 1, f) && d->used < (1u << 30);
+  ok = ok && fread(mg, 1, 6, f) == 6 && (!memcmp(mg, "IPTV2", 6) || !memcmp(mg, "IPTV1", 6)) && fread(&d->type, sizeof d->type, 1, f) && fread(&d->at, sizeof d->at, 1, f) && fread(&d->sig, sizeof d->sig, 1, f) && d->sig == sig && fread(&d->used, sizeof d->used, 1, f) && d->used < (1u << 30);
   if (ok) { d->cap = d->used; d->p = malloc(d->used ? d->used : 1); ok = d->p && fread(d->p, 1, d->used, f) == d->used; }
   for (int i = 0; i < NK + 3 && ok; i++) { Arr *a = i < NK ? &d->e[i] : &d->c[i - NK]; ok = fread(&a->n, sizeof a->n, 1, f) && a->n >= 0 && a->n < (1 << 22); if (!ok || !a->n) continue;
     a->cap = a->n; a->v = malloc(sizeof(Ent) * (size_t)a->n); ok = a->v && fread(a->v, sizeof(Ent), (size_t)a->n, f) == (size_t)a->n;
     for (int k = 0; ok && k < a->n; k++) ok = a->v[k].name < d->used && a->v[k].icon < d->used && a->v[k].extra < d->used; }
-  fclose(f); if (!ok) { db_free(d); return NULL; } db_tabs(d); return d; }
+  fclose(f); if (!ok) { db_free(d); return NULL; } if (mg[4] == '1') d->at = 0; /* (0.2.1 and older could keep a copy without its series: shown, and fetched again now) */ db_tabs(d); return d; }
 
 /* a fetch of c's lists (blocking: a background thread) */
-static Db *fetch(const IptvConf *c, char *err, size_t ecap) {
+static Db *fetch(const IptvConf *c, char *err, size_t ecap, int series) { /* series 0: channels and films only (the sign-in's test: quick), a full fetch follows */
   Db *d = calloc(1, sizeof *d); if (!d) return NULL; d->type = c->type; d->sig = conf_sig(c); put(d, "x"); d->used = 1; /* (offset 0: "") */
-  double t0 = SDL_GetTicks() / 1000.0; int ok = c->type == IPTV_M3U ? m_fetch(c, d, err, ecap) : x_fetch(c, d, err, ecap);
+  double t0 = SDL_GetTicks() / 1000.0; int ok = c->type == IPTV_M3U ? m_fetch(c, d, err, ecap) : x_fetch(c, d, err, ecap, series);
   if (!ok) { db_free(d); fprintf(stderr, "[iptv] fetch failed (%s): %s\n", c->type == IPTV_M3U ? "M3U" : "Xtream", err); return NULL; }
-  d->at = (long long)time(NULL); db_tabs(d);
+  d->at = series || c->type == IPTV_M3U ? (long long)time(NULL) : 0; db_tabs(d); /* (at 0: not complete, fetched again at the next start) */
   size_t mem = d->cap; for (int i = 0; i < NK; i++) mem += sizeof(Ent) * (size_t)d->e[i].cap;
   fprintf(stderr, "[iptv] %s lists: %d channels in %d tabs, %d films, %d series, %d episodes (%.1f s, %.1f MB kept)\n", c->type == IPTV_M3U ? "M3U" : "Xtream", d->e[K_LIVE].n, d->ntab, d->e[K_VOD].n, d->e[K_SER].n, d->e[K_EP].n, SDL_GetTicks() / 1000.0 - t0, mem / 1048576.0);
   return d; }
@@ -241,12 +241,14 @@ static void on_synced(int changed, void *ud) { (void)ud; live_refresh(1); board_
 }
 static void changed_main(void) { sb_sync_addons(on_synced, NULL); }
 typedef struct { IptvConf c; Db *d; int test; char err[256]; void (*done)(int, int, int, int, const char *, void *); void *ud; } Job;
-static void job_work(void *ud) { Job *j = ud; j->d = fetch(&j->c, j->err, sizeof j->err); if (j->d) cache_write(j->d); }
-static void job_done(void *ud) { Job *j = ud; int n[3] = { 0, 0, 0 };
+static void job_work(void *ud) { Job *j = ud; j->d = fetch(&j->c, j->err, sizeof j->err, !j->test); if (j->d) cache_write(j->d); }
+static void start_locked(int test, void (*done)(int, int, int, int, const char *, void *), void *ud);
+static void job_done(void *ud) { Job *j = ud; int n[3] = { 0, 0, 0 }, in = 0;
   pthread_mutex_lock(&mu); fetching = 0;
-  if (j->d && j->d->sig == conf_sig(&conf) && confOk > 0) { for (int i = 0; i < 3; i++) n[i] = j->d->e[i].n; db_free(db); db = j->d; j->d = NULL; } else lastFail = SDL_GetTicks() / 1000.0;
+  if (j->d && j->d->sig == conf_sig(&conf) && confOk > 0) { for (int i = 0; i < 3; i++) n[i] = j->d->e[i].n; db_free(db); db = j->d; j->d = NULL; in = 1; } else lastFail = SDL_GetTicks() / 1000.0;
+  if (in && j->test && conf.type == IPTV_XTREAM) start_locked(0, NULL, NULL); /* the test fetched no series: everything now, in the background */
   pthread_mutex_unlock(&mu);
-  if (j->done) j->done(!j->err[0], n[0], n[1], n[2], j->err, j->ud);
+  if (j->done) j->done(in, n[0], n[1], n[2], j->err[0] ? j->err : in ? "" : "The provider changed while testing.", j->ud);
   if (!j->err[0] || j->test) changed_main();
   db_free(j->d); memset(&j->c, 0, sizeof j->c); free(j); }
 static void start_locked(int test, void (*done)(int, int, int, int, const char *, void *), void *ud) { /* under mu */

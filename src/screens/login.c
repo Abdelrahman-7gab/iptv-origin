@@ -198,7 +198,7 @@ static void submit_secret(void) {
 static void iptv_info(int ok, int lv, int vod, int ser) { (void)ok; char a[16], b[16], c[16]; snprintf(a, sizeof a, "%d", lv); snprintf(b, sizeof b, "%d", vod); snprintf(c, sizeof c, "%d", ser);
   snprintf(L.info, sizeof L.info, "%s \xc2\xb7 %s \xc2\xb7 %s", T1("{n} channels", "n", a), T1("{n} films", "n", b), T1("{n} series", "n", c)); }
 static void iptv_tested(int ok, int lv, int vod, int ser, const char *err, void *ud) {
-  if ((int)(intptr_t)ud != L.gen || SCR != SCR_LOGIN || L.st != ST_IPTV) return; L.busy = 0;
+  if (((int)(intptr_t)ud != L.gen && !(ok && L.iptv == 2)) || SCR != SCR_LOGIN || L.st != ST_IPTV) return; L.busy = 0; /* (IPTV Origin: any test that got the lists in, even an earlier Save's, signs in) */
   if (ok) { iptv_info(1, lv, vod, ser); L.err[0] = 0; fprintf(stderr, "[login] IPTV test: %d channels, %d films, %d series\n", lv, vod, ser);
     if (L.iptv == 2) { memset(&L.ic, 0, sizeof L.ic); login_finish("iptv"); } } /* (IPTV Origin's sign-in: the provider answered, in we go) */
   else { L.info[0] = 0; snprintf(L.err, sizeof L.err, "%s", T(err && *err ? err : "Could not reach the provider.")); fprintf(stderr, "[login] IPTV test failed\n"); } }

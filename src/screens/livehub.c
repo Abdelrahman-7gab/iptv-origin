@@ -103,7 +103,8 @@ static void over_open(const Item *it) { (void)it; if (H.open && !H.leaving) watc
    any more: it lets go of the keys and this one goes to Home, never swallowed by a page that draws nothing */
 static int over_key(int k) {
   if (!H.open && !H.leaving) { if (app_overlay == &over) app_overlay = NULL; return 1; } /* (the safety in hub_over_tick lets go a frame after it closes: this is only a key in that frame) */
-  if (H.leaving) return 1; if (!hub_key(k) && k == K_BACK) hub_close(); return 1; }
+  if (H.leaving) return 1; k = app_mirror_key(k); /* (the app mirrors arrows for RTL pages; this page is drawn left to right, and over the picture its keys come unmirrored: the remote's own arrow either way) */
+  if (!hub_key(k) && k == K_BACK) hub_close(); return 1; }
 static void preview_place(int on) {
   if (!H.inPlayer || !H.partial) return;
   if (on) video_set_window(PX, PY, PW, PH);
@@ -153,7 +154,7 @@ int hub_key(int k) {
   if (k == K_BACK || (k == K_YELLOW && H.inPlayer)) { hub_close(); return 1; } /* (on the catalogs: away; the yellow key brought it over the picture: it takes it away too) */
   if (k == K_GREEN) { const LiveCh *f = focused(); if (f) { Item one; live_item(f, &one); const Item *it = &one; int on = !live_pinned(it->id); live_pin(it, on); toast(T(on ? "Added to favorites" : "Removed from favorites"), 1600, NULL); sound_play(SND_TOGGLE); build(); } return 1; }
   if (H.zone == 1) { /* the tabs */
-    if (k == K_LEFT || k == K_RIGHT) { int d = app_mirror_key(k) == K_RIGHT ? 1 : -1; if (H.cur + d >= 0 && H.cur + d < H.ntab) { H.cur += d; H.idx = 0; tween_set(&H.gridY, 0); timer_start(&H.swap, 0.6f); focus_moved(); sound_focus(); } return 1; }
+    if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1; /* (the page is drawn left to right in every language: no mirrored keys) */ if (H.cur + d >= 0 && H.cur + d < H.ntab) { H.cur += d; H.idx = 0; tween_set(&H.gridY, 0); timer_start(&H.swap, 0.6f); focus_moved(); sound_focus(); } return 1; }
     if (k == K_DOWN || k == K_OK) { if (n) { H.zone = 0; focus_moved(); } return 1; }
     return 1; }
   int i0 = H.idx;
