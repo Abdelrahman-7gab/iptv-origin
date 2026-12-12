@@ -31,7 +31,7 @@
 static struct { int open, started, state, pick, sel; double at, doneAt, outAt; char out[16], err[200], url[600], screen[20]; } C; static SGlass glass;
 /* where this build's issues go, and what it says it is: each platform's own repo (an Android TV report filed on the
    webOS repo as "webOS" was the wrong place) */
-static const char *issues_url(void) { return "https://github.com/Abdelrahman-7gab/native-aiostreams-webos/issues/new"; }
+static const char *issues_url(void) { return "https://github.com/Abdelrahman-7gab/iptv-origin/issues/new"; }
 static const char *plat_label(void) { return strstr(plat_device_name(), "Android") ? "Android%20TV" : "webOS"; }
 #define CW 1040.0f /* the reasons' width; the region baked for the glass: CW x CH */
 #define CH 760.0f

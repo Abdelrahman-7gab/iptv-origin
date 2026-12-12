@@ -415,7 +415,12 @@ static void clock_draw(void) { float W = text_width("00:00", CLOCK_PX, 600, -0.6
 
 /* ---- the top bar: centred tabs, the corner icons, one pill that glides to the focused tab ---- */
 TopNav topNav = { .idx = NAV_HOME };
-static const char *chipLabel(int i) { return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : T("Library"); }
+static const char *chipLabel(int i) {
+#if SB_IPTVONLY
+  return i == NAV_DISC ? T("Series") : i == NAV_HOME ? T("Movies") : T("Live TV"); /* (IPTV Origin: the Discover board shows the series groups, Home the films', the third tab opens All channels) */
+#endif
+  return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : T("Library"); }
+static int chipHub(int i) { return SB_IPTVONLY && i == NAV_LIB; } /* IPTV Origin: Live TV opens the channels hub over the page, on OK only */
 static int chipCur(int i) {
   Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : SCR_LIB;
   return t == SCR || (t == SCR_HOME && (SCR == SCR_DETAIL || SCR == SCR_SIM));
@@ -487,11 +492,13 @@ static int topnav_key(int k) {
     int i = topNav.idx + (k == K_RIGHT ? 1 : -1); if (i < 0) i = 0; if (i > 4) i = 4;
     if (i == topNav.idx) { nudge_start(&topNav.nudge, k); return 1; } /* the end of the bar */
     Scr t = chipScr(i);
-    if ((t == SCR_SEARCH || t == SCR_SET) && SCR != t) { topnav_flush(1); topNav.idx = i; topnav_paint(); return 1; }
+    if (((t == SCR_SEARCH || t == SCR_SET) && SCR != t) || chipHub(i)) { topnav_flush(1); topNav.idx = i; topnav_paint(); return 1; }
     { Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; if (t == cur && SCR != SCR_DETAIL && SCR != SCR_SIM) { topnav_flush(1); topNav.idx = i; topnav_paint(); return 1; } } /* the page already shown (back from the clock's glass, or from a tab passed through): the highlight only, the page never made again */
     topNav.idx = i; topnav_paint(); topNav.want = i; topNav.swAt = NOW + 0.15;
   } else if (k == K_DOWN || k == K_OK) {
     topnav_flush(0); Scr tg = chipScr(topNav.idx);
+    if (chipHub(topNav.idx)) { Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < 5; j++) if (chipScr(j) == cur) topNav.idx = j;
+      if (k == K_OK) { topNav.active = 0; topnav_paint(); hub_open(0, NULL); return 1; } topnav_enter_content(); return 1; }
     if ((tg == SCR_SEARCH || tg == SCR_SET) && SCR != tg) {
       if (k == K_OK) { topNav.active = 1; app_go(tg, NULL, 1); topnav_enter_content(); return 1; }
       /* Down from a corner icon: into the page you are on */
@@ -575,6 +582,7 @@ void app_overlay_close(void) { if (app_overlay) { app_overlay->key(K_BACK); app_
 static void chip_focus(int i, int b) { (void)b; if (!topNav.active || topNav.idx != i) { topnav_flush(1); if (!topNav.active) { topNav.active = 1; } topNav.idx = i; topnav_paint(); } }
 static void chip_act(int i, int b) { (void)b; Scr tg = chipScr(i); Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; int ci = -1; for (int j = 2; j < 5; j++) if (chipScr(j) == cur) ci = j;
   app_overlay_close();
+  if (chipHub(i)) { topnav_flush(1); topNav.active = 0; topnav_paint(); hub_open(0, NULL); return; }
   topnav_flush(1); topNav.active = 1; topNav.idx = i;
   if (tg == SCR_SEARCH || tg == SCR_SET) topnav_key(K_OK); /* opens it, the highlight inside */
   else if (i != ci || !app_is_board(SCR)) { topNav.idx = -1; topnav_switch(i); }

@@ -23,19 +23,21 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#if SB_IPTV
+#if SB_IPTVONLY
+#define SB_PKG_TAIL "_arm.ipk" /* IPTV Origin: one package, its own app id */
+#elif SB_IPTV
 #define SB_PKG_TAIL "-iptv_arm.ipk" /* the IPTV build's package: <appid>_<x.y.z>-iptv_arm.ipk, beside the plain one in the same release */
 #else
 #define SB_PKG_TAIL "_arm.ipk"
 #define SB_PKG_OTHER "-iptv_arm.ipk"
 #endif
 #ifndef SB_APP_ID
-#define SB_APP_ID "io.github.abdelrahman7gab.nativeaio"
+#define SB_APP_ID "io.github.abdelrahman7gab.iptvorigin"
 #endif
 
 /* this fork's own GitHub releases (same format as stremio-origin's: <appid>_<x.y.z>_arm.ipk assets with a sha256 digest);
    no manifest fallback (stremio-origin's Homebrew listing is not ours): SB_UPD_MAN can still name one for development */
-#define UPD_GH "https://api.github.com/repos/Abdelrahman-7gab/native-aiostreams-webos/releases?per_page=8"
+#define UPD_GH "https://api.github.com/repos/Abdelrahman-7gab/iptv-origin/releases?per_page=8"
 typedef struct { char ver[24], url[512], sha[72]; char notes[5][256]; int nnotes; } Rel;
 static struct {
   char cur[24], appinfo[1200]; int read; Rel avail; int has, state; char msg[240]; unsigned serial;

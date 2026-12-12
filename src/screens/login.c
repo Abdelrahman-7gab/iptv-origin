@@ -49,7 +49,7 @@ static struct {
   int revealed; double revealAt; Timer1 in;
   int done; Timer1 doneT; int left; double doneAt; int restarting; Timer1 restart;
 #if SB_IPTV
-  int iptv; IptvConf ic; char info[200]; /* the provider page: opened from Settings; the details typed; what the last test found */
+  int iptv; IptvConf ic; char info[200]; /* the provider page: 1 opened from Settings, 2 IPTV Origin's sign-in (no provider yet); the details typed; what the last test found */
 #endif
 } L;
 
@@ -81,7 +81,7 @@ static void go(int st, int zone) { stop_typing(); L.st = st; L.gen++; L.busy = 0
 static AioSession pend; /* the session a sign-in made, while its profiles are asked (AIO is only set at the end) */
 static void login_go_home(void) {
 #if SB_IPTV
-  if (L.iptv) { memset(&L.ic, 0, sizeof L.ic); L.switching = 1; } /* (back to Settings, the typed password wiped) */
+  if (L.iptv == 1) { memset(&L.ic, 0, sizeof L.ic); L.switching = 1; } /* (back to Settings, the typed password wiped) */
 #endif
   app_go(L.switching ? SCR_SET : SCR_HOME, NULL, 1); memset(&L, 0, sizeof L); }
 static void finish(const AioSession *s) {
@@ -199,7 +199,8 @@ static void iptv_info(int ok, int lv, int vod, int ser) { (void)ok; char a[16], 
   snprintf(L.info, sizeof L.info, "%s \xc2\xb7 %s \xc2\xb7 %s", T1("{n} channels", "n", a), T1("{n} films", "n", b), T1("{n} series", "n", c)); }
 static void iptv_tested(int ok, int lv, int vod, int ser, const char *err, void *ud) {
   if ((int)(intptr_t)ud != L.gen || SCR != SCR_LOGIN || L.st != ST_IPTV) return; L.busy = 0;
-  if (ok) { iptv_info(1, lv, vod, ser); L.err[0] = 0; fprintf(stderr, "[login] IPTV test: %d channels, %d films, %d series\n", lv, vod, ser); }
+  if (ok) { iptv_info(1, lv, vod, ser); L.err[0] = 0; fprintf(stderr, "[login] IPTV test: %d channels, %d films, %d series\n", lv, vod, ser);
+    if (L.iptv == 2) { memset(&L.ic, 0, sizeof L.ic); login_finish("iptv"); } } /* (IPTV Origin's sign-in: the provider answered, in we go) */
   else { L.info[0] = 0; snprintf(L.err, sizeof L.err, "%s", T(err && *err ? err : "Could not reach the provider.")); fprintf(stderr, "[login] IPTV test failed\n"); } }
 static void iptv_save(void) { stop_typing(); busy("Testing\xe2\x80\xa6"); L.info[0] = 0; iptv_save_test(&L.ic, iptv_tested, (void *)(intptr_t)L.gen); }
 #endif
@@ -216,7 +217,7 @@ static void press(int z) {
     case Z_ITYPE: L.ic.type = L.ic.type == IPTV_M3U ? IPTV_XTREAM : IPTV_M3U; L.err[0] = 0; break;
     case Z_ISAVE: iptv_save(); break;
     case Z_IREFRESH: iptv_refresh(); L.err[0] = 0; snprintf(L.info, sizeof L.info, "%s", T("Refreshing the lists\xe2\x80\xa6")); break;
-    case Z_IREMOVE: iptv_conf_remove(); memset(&L.ic, 0, sizeof L.ic); L.err[0] = 0; snprintf(L.info, sizeof L.info, "%s", T("IPTV removed from this TV.")); L.zone = Z_ITYPE; break;
+    case Z_IREMOVE: iptv_conf_remove(); memset(&L.ic, 0, sizeof L.ic); if (SB_IPTVONLY) { extern void sb_forget_local(void); sb_forget_local(); L.iptv = 2; } /* (IPTV Origin: nothing left to watch: the page is the sign-in now) */ L.err[0] = 0; snprintf(L.info, sizeof L.info, "%s", T("IPTV removed from this TV.")); L.zone = Z_ITYPE; break;
 #endif
   }
 }
@@ -236,7 +237,7 @@ static void field_done(void) {
 }
 static void back(void) {
 #if SB_IPTV
-  if (L.st == ST_IPTV) { login_go_home(); return; }
+  if (L.st == ST_IPTV) { if (L.iptv == 2) app_quit(); else login_go_home(); return; } /* (the sign-in: nowhere to go back to) */
 #endif
   if (L.st == ST_ADDR) { if (L.switching) login_go_home(); else app_quit(); } /* nowhere to go back to: Back closes the app */
   else if (L.st == ST_SIGNIN) go(ST_ADDR, Z_ADDR);
@@ -255,6 +256,9 @@ void login_iptv(void) { /* Settings > IPTV: the provider's page */
 #endif
 static void enter(const void *p) { (void)p;
   stop_typing(); L.revealAt = app_now() + 0.3; if (L.done) return;
+#if SB_IPTVONLY
+  if (!L.iptv) L.iptv = 2; /* IPTV Origin: the sign-in is the provider's page */
+#endif
 #if SB_IPTV
   if (L.iptv) { go(ST_IPTV, Z_ITYPE); int has = iptv_conf_get(&L.ic), lv, vod, ser, st = iptv_counts(&lv, &vod, &ser);
     if (!has) { if (getenv("AIO_MOCK") && !L.ic.server[0]) { snprintf(L.ic.server, sizeof L.ic.server, "mock.aio"); snprintf(L.ic.user, sizeof L.ic.user, "mock"); snprintf(L.ic.pass, sizeof L.ic.pass, "mock"); } /* (development: the mock's provider typed in) */
@@ -447,7 +451,7 @@ static void draw(void) {
       }
 #if SB_IPTV
       else if (L.st == ST_IPTV) { /* what this is, what the last test found, and the provider's buttons */
-        y = by + (boxH - leftH) / 2; text_draw("IPTV", lcx, y, 48, 800, WHITE_A(255), -0.6f, 0, ALIGN_CENTER); y += text_line_height(48) + 16;
+        y = by + (boxH - leftH) / 2; text_draw(SB_IPTVONLY ? "IPTV Origin" : "IPTV", lcx, y, 48, 800, WHITE_A(255), -0.6f, 0, ALIGN_CENTER); y += text_line_height(48) + 16;
         { const char *ds = T("Live TV, films and series from your IPTV provider. This TV fetches them itself, from your home connection, so providers that block cloud servers work. The details stay on this TV."); int dl = text_wrap_count(ds, lW, 8, 24, 400, 0); /* (longer in some languages) */
           text_draw_wrapped(ds, lcx, y, lW, 8, 24, 400, WHITE_A(191), 0, ALIGN_CENTER, 34); y += (dl > 5 ? dl : 5) * 34 + 20; }
         if (L.busy) text_draw(L.busyMsg, lcx, y, 26, 600, WHITE_A(230), 0, lW, ALIGN_CENTER); else if (L.err[0]) text_draw_wrapped(L.err, lcx, y, lW, 2, 24, 500, RGB(0xff, 0x9a, 0x9a), 0, ALIGN_CENTER, 32); else if (L.info[0]) text_draw(L.info, lcx, y, 26, 600, WHITE_A(240), 0, lW, ALIGN_CENTER);

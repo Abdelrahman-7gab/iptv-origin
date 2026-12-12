@@ -234,7 +234,11 @@ static Db *fetch(const IptvConf *c, char *err, size_t ecap) {
   return d; }
 
 /* the lists changed: the addon's manifest again (its catalogs follow the categories), the channels, Home */
-static void on_synced(int changed, void *ud) { (void)changed; (void)ud; live_refresh(1); board_invalidate(); }
+static void on_synced(int changed, void *ud) { (void)ud; live_refresh(1); board_invalidate();
+#if SB_IPTVONLY
+  if (changed > 0) { extern void board_addons_changed(void), board_refresh_current(void); board_addons_changed(); board_refresh_current(); } /* (IPTV Origin: the groups are the rows: Movies and Series made again with them) */
+#endif
+}
 static void changed_main(void) { sb_sync_addons(on_synced, NULL); }
 typedef struct { IptvConf c; Db *d; int test; char err[256]; void (*done)(int, int, int, int, const char *, void *); void *ud; } Job;
 static void job_work(void *ud) { Job *j = ud; j->d = fetch(&j->c, j->err, sizeof j->err); if (j->d) cache_write(j->d); }
@@ -284,13 +288,37 @@ static cJSON *meta_min(const Db *d, int k, const Ent *e) {
   return m; }
 static int find(const Db *d, int k, const char *id, int *at) { /* an entry by its id */
   char b[96]; for (int i = 0; i < d->e[k].n; i++) { ent_id(d, k, &d->e[k].v[i], b, sizeof b); if (!strcmp(b, id)) { *at = i; return 1; } } return 0; }
+#if SB_IPTVONLY
+/* IPTV Origin: each film and series category of the provider is a catalog of its own (a row on Movies or Series).
+   rank[c]: the category's place among those with entries; past GROUPS - 1 they share one "Other" catalog (the board
+   holds 127 rows: films and series take at most 60 each). Returns how many catalogs */
+#define GROUPS 60
+static int grp_rank(const Db *d, int k, int *rank) {
+  int nc = d->c[k].n, *cnt = calloc((size_t)nc + 1, sizeof *cnt), r = 0; if (!cnt) return 0;
+  for (int i = 0; i < d->e[k].n; i++) { int c = d->e[k].v[i].cat; if (c >= 0 && c < nc) cnt[c]++; }
+  int ne = 0; for (int c = 0; c < nc; c++) if (cnt[c]) ne++;
+  for (int c = 0; c < nc; c++) { if (!cnt[c]) { rank[c] = -1; continue; } rank[c] = ne > GROUPS && r >= GROUPS - 1 ? GROUPS - 1 : r; if (r < GROUPS) r++; }
+  free(cnt); return r; }
+static void grp_catalogs(const Db *d, cJSON *cats) {
+  for (int k = K_VOD; k <= K_SER; k++) { int nc = d->c[k].n, *rank = calloc((size_t)nc + 1, sizeof *rank); if (!rank) continue; int ng = grp_rank(d, k, rank);
+    for (int g = 0; g < ng; g++) { const char *nm = NULL; int many = 0; for (int c = 0; c < nc; c++) if (rank[c] == g) { if (nm) many = 1; else nm = S(d, d->c[k].v[c].name); }
+      cJSON *c = cJSON_CreateObject(); char id[16]; snprintf(id, sizeof id, "%c%d", k == K_VOD ? 'v' : 's', g); cJSON_AddStringToObject(c, "type", TY[k]); cJSON_AddStringToObject(c, "id", id);
+      cJSON_AddStringToObject(c, "name", many ? "Other" : nm && *nm ? nm : k == K_VOD ? "Movies" : "Series");
+      cJSON *ex = cJSON_AddArrayToObject(c, "extra"), *sk = cJSON_CreateObject(); cJSON_AddStringToObject(sk, "name", "skip"); cJSON_AddItemToArray(ex, sk); cJSON_AddItemToArray(cats, c); }
+    free(rank); } }
+#endif
 static cJSON *manifest(const Db *d) {
   cJSON *m = cJSON_CreateObject(); cJSON_AddStringToObject(m, "id", "iptv.native"); cJSON_AddStringToObject(m, "version", "1.0.0"); cJSON_AddStringToObject(m, "name", "IPTV");
   cJSON_AddStringToObject(m, "description", "Your IPTV provider, fetched by this TV");
   cJSON *r = cJSON_AddArrayToObject(m, "resources"), *ty = cJSON_AddArrayToObject(m, "types"), *pf = cJSON_AddArrayToObject(m, "idPrefixes"), *cats = cJSON_AddArrayToObject(m, "catalogs");
   const char *R[] = { "catalog", "meta", "stream" }; for (int i = 0; i < 3; i++) cJSON_AddItemToArray(r, cJSON_CreateString(R[i]));
   for (int i = 0; i < 3; i++) cJSON_AddItemToArray(ty, cJSON_CreateString(TY[i])); cJSON_AddItemToArray(pf, cJSON_CreateString("iptv_"));
+#if SB_IPTVONLY
+  if (d) grp_catalogs(d, cats);
+  for (int k = K_VOD; 0; k++) {
+#else
   for (int k = K_VOD; d && k <= K_SER; k++) { if (!d->e[k].n) continue; /* films and series: one row each, the provider's categories as genres */
+#endif
     cJSON *c = cJSON_CreateObject(); cJSON_AddStringToObject(c, "type", TY[k]); cJSON_AddStringToObject(c, "id", k == K_VOD ? "vod" : "ser"); cJSON_AddStringToObject(c, "name", "IPTV");
     cJSON *ex = cJSON_AddArrayToObject(c, "extra"), *g = cJSON_CreateObject(), *o = cJSON_AddArrayToObject(g, "options"); cJSON_AddStringToObject(g, "name", "genre"); cJSON_AddBoolToObject(g, "isRequired", 0);
     for (int i = 0; i < d->c[k].n; i++) cJSON_AddItemToArray(o, cJSON_CreateString(S(d, d->c[k].v[i].name)));
@@ -306,12 +334,22 @@ static cJSON *catalog(const Db *d, const char *type, const char *cid, const char
   if (!strcmp(cid, "search")) { extra_get(ex, "search", v, sizeof v); if (strlen(v) < 2) return o; int k = !strcmp(type, "tv") ? K_LIVE : !strcmp(type, "movie") ? K_VOD : K_SER;
     for (int i = 0; i < d->e[k].n && n < SEARCH_MAX; i++) if (strcasestr(S(d, d->e[k].v[i].name), v)) { cJSON_AddItemToArray(a, meta_min(d, k, &d->e[k].v[i])); n++; }
     return o; }
-  int k = -1, tab = -1, cat = -1; if (cid[0] == 'l') { k = K_LIVE; tab = atoi(cid + 1); } else if (!strcmp(cid, "vod")) k = K_VOD; else if (!strcmp(cid, "ser")) k = K_SER; if (k < 0) { *st = 404; cJSON_Delete(o); return NULL; }
+  int k = -1, tab = -1, cat = -1; if (cid[0] == 'l') { k = K_LIVE; tab = atoi(cid + 1); } else if (!strcmp(cid, "vod")) k = K_VOD; else if (!strcmp(cid, "ser")) k = K_SER;
+#if SB_IPTVONLY
+  int *rank = NULL, grp = -1; if ((cid[0] == 'v' || cid[0] == 's') && isdigit((unsigned char)cid[1])) { k = cid[0] == 'v' ? K_VOD : K_SER; grp = atoi(cid + 1); rank = calloc((size_t)d->c[k].n + 1, sizeof *rank); if (!rank) k = -1; else grp_rank(d, k, rank); }
+#endif
+  if (k < 0) { *st = 404; cJSON_Delete(o); return NULL; }
   extra_get(ex, "genre", v, sizeof v); if (v[0] && k != K_LIVE) { for (int i = 0; i < d->c[k].n && cat < 0; i++) if (!strcmp(S(d, d->c[k].v[i].name), v)) cat = i; if (cat < 0) return o; }
   int lim = k == K_LIVE ? PAGE_TV : IPAGE;
   for (int i = 0; i < d->e[k].n; i++) { const Ent *e = &d->e[k].v[i];
     if (k == K_LIVE ? (e->cat < 0 || e->cat >= d->c[K_LIVE].n || d->tabOf[e->cat] != tab) : cat >= 0 && e->cat != cat) continue;
+#if SB_IPTVONLY
+    if (rank && (e->cat < 0 || e->cat >= d->c[k].n || rank[e->cat] != grp)) continue;
+#endif
     if (seen++ < skip) continue; if (n >= lim) { more = 1; break; } cJSON_AddItemToArray(a, meta_min(d, k, e)); n++; }
+#if SB_IPTVONLY
+  free(rank);
+#endif
   cJSON_AddBoolToObject(o, "hasMore", more); return o; }
 
 /* base64 (the short EPG's titles) */

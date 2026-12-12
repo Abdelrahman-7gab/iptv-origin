@@ -96,7 +96,7 @@ static int setup(void) {
   if (!syms()) return 0;
   /* the window's own registration (SDL) holds the app id: anonymous first (a rooted TV lets it call anything),
      then a media-client name, which the developer-mode role allows (for com.webos.media only) */
-  const char *app = getenv("APPID"); if (!app) app = "io.github.abdelrahman7gab.nativeaio"; const char *shortId = strrchr(app, '.') ? strrchr(app, '.') + 1 : app;
+  const char *app = getenv("APPID"); if (!app) app = "io.github.abdelrahman7gab.iptvorigin"; const char *shortId = strrchr(app, '.') ? strrchr(app, '.') + 1 : app;
   char name[160]; snprintf(name, sizeof name, "com.webos.media.client.%s.sys%d", shortId, (int)getpid());
   const char *tries[2] = { NULL, name }; LSErr e; memset(&e, 0, sizeof e);
   for (int i = 0; i < 2 && !bus; i++) { err_reset(&e); LSHandle *h = NULL;
@@ -199,7 +199,7 @@ static LSHandle *appBus; static void *appCtx; static int appTried;
 static int app_bus(void) { /* under callMu */
   if (appTried) return appBus != NULL; appTried = 1;
   if (!syms() || !lsCall) return 0;
-  const char *app = getenv("APPID"); if (!app) app = "io.github.abdelrahman7gab.nativeaio";
+  const char *app = getenv("APPID"); if (!app) app = "io.github.abdelrahman7gab.iptvorigin";
   LSErr e; memset(&e, 0, sizeof e); err_reset(&e); LSHandle *h = NULL;
   if (!lsRegister(app, &h, &e) || !h) { fprintf(stderr, "[luna] screen saver handle: %s refused (%d %s), the usual way instead\n", app, e.error_code, e.message ? e.message : "?"); err_reset(&e); return 0; }
   void *c = gCtxNew(), *lp = gLoopNew(c, 0); err_reset(&e);

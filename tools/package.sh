@@ -1,18 +1,15 @@
 #!/bin/bash
 # Builds the installable package: build/<id>_<version>_arm.ipk (tools/build.sh webos first).
-# IPTV=1: the "AIOStreams + IPTV" build, the same app id (it replaces the plain one), titled "AIOStreams IPTV", as
-# build/<id>_<version>-iptv_arm.ipk so both can sit in one release (core/update.c: each build picks only its own).
 # Adapted from stremio-origin/webos, GPL-3.0: tools/package.sh (no torrent engine; the DTS converter only when built)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APPID=$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$ROOT/pkg/appinfo.json")
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/pkg/appinfo.json")
 "$ROOT/tools/build.sh" webos >&2
-BW="$ROOT/build/webos"; TAIL="_arm.ipk"; if [ "${IPTV:-0}" = 1 ]; then BW="$ROOT/build/webos-iptv"; TAIL="-iptv_arm.ipk"; fi
+BW="$ROOT/build/webos"; TAIL="_arm.ipk"
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 A="$STAGE/app"; mkdir -p "$A/assets"
 cp "$ROOT"/pkg/{appinfo.json,icon.png,largeIcon.png,bgImage.png,imageForRecents.png} "$A/"
-if [ "${IPTV:-0}" = 1 ]; then sed -i.bak 's/"title": *"AIOStreams"/"title": "AIOStreams IPTV"/' "$A/appinfo.json" && rm -f "$A/appinfo.json.bak"; grep -q '"AIOStreams IPTV"' "$A/appinfo.json" || { echo "appinfo.json: no title to rename" >&2; exit 1; }; fi
 cp "$BW/aiostreams" "$A/aiostreams"; chmod 755 "$A/aiostreams"
 if [ -f "$ROOT/build/webos/libsbdts.so" ] && ! grep -q sbd_prev_get "$ROOT/build/webos/libsbdts.so" && [ "${SBD_PREVIEW:-1}" != 0 ]; then
   echo "the converter library has no video decoders, so this package would have no seek previews: rebuild it (tools/build-ffmpeg.sh webos), or set SBD_PREVIEW=0 to package it without previews on purpose" >&2; exit 1; fi

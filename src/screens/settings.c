@@ -255,10 +255,10 @@ static void ts_row(void) { const char *v = store_get("torrentServer", ""); set_a
 static void ts_closed(void *ud) { (void)ud; play_layout(); S.dirty = 1; }
 static void play_layout(void) {
   int on = strcmp(store_get("bgTrailer", "true"), "false") != 0, n = 0;
-  playS[n++] = playBase[4]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */
+  if (!SB_IPTVONLY) playS[n++] = playBase[4]; /* (IPTV Origin: one version a title, no AIOStreams order) */ if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (Play from Home: under the best stream, while it is on) */ playS[n++] = playBase[1]; /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */
   { int binge = strcmp(store_get("bingeWatch", "true"), "false") != 0, prompt = strcmp(store_get("nextPrompt", "credits"), "off") != 0; /* AIOStreams' playback settings (core/aioprefs.c keeps them in step with the server) */
-    if (binge) playS[n++] = playBase[17]; playS[n++] = playBase[18]; if (prompt) { playS[n++] = playBase[19]; if (binge) playS[n++] = playBase[20]; } if (binge) playS[n++] = playBase[21];
-    playS[n++] = playBase[16]; playS[n++] = playBase[8]; playS[n++] = playBase[22]; } /* (the fallback under Auto-play next episode, Find versions after the next-episode rows) */
+    if (binge && !SB_IPTVONLY) playS[n++] = playBase[17]; playS[n++] = playBase[18]; if (prompt) { playS[n++] = playBase[19]; if (binge) playS[n++] = playBase[20]; } if (binge) playS[n++] = playBase[21];
+    if (!SB_IPTVONLY) playS[n++] = playBase[16]; playS[n++] = playBase[8]; playS[n++] = playBase[22]; } /* (the fallback under Auto-play next episode, Find versions after the next-episode rows) */
   { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
   if (0) { playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */ /* (AIOStreams: no torrents on this TV, the rows hidden) */
   ts_row(); playS[n++] = playBase[14];
@@ -352,13 +352,13 @@ static void build(void) {
     { "Account and system", "Trakt", "set_trakt", "Track what you watch", "trakt", traktS, 1, 0 },
     { "Account and system", "Keys", "set_keys", "Titles in your language, ratings and reviews", "keys", keyS, nk, 0 },
 #if SB_IPTV
-    { "Account and system", "IPTV", "set_addon", "Channels, films and series from your IPTV provider", NULL, acctS, 0, 3 }, /* (the tab itself opens its page: screens/login.c) */
+    { "Account and system", SB_IPTVONLY ? "IPTV provider" : "IPTV", "set_addon", "Channels, films and series from your IPTV provider", NULL, acctS, 0, 3 }, /* (the tab itself opens its page: screens/login.c) */
 #endif
     { "Account and system", "About", "info", "Version, updates, logs and support", "about", supS, nab, 0 },
     { "", "Switch profile", "wn_people", "", "acct", acctS, 0, 2 }, /* AIOStreams: who's watching again (screens/login.c) */
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } }; /* (no row of its own: the category itself is the button, the page shows who is signed in) */
   int fullHome = home_edit_available() && !home_rows_only(); /* (Home Studio holds every Appearance setting: no Appearance page) */
-  ncat = 0; for (int i = 0; i < NCAT; i++) if (c[i].opts != profS && c[i].opts != addonS && c[i].opts != traktS && (c[i].out != 2 || (AIO.features & AIO_F_USERS)) && (c[i].opts != keyS || nk) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
+  ncat = 0; for (int i = 0; i < NCAT; i++) if (c[i].opts != profS && c[i].opts != addonS && c[i].opts != traktS && (c[i].out != 2 || (AIO.features & AIO_F_USERS)) && (c[i].opts != keyS || (nk && !SB_IPTVONLY)) && !(SB_IPTVONLY && c[i].out == 1) && (c[i].go != 2 || home_edit_available()) && (c[i].opts != lookS || !fullHome)) cats[ncat++] = c[i];
   play_layout(); S.dirty = 1;
   best_caps_probe(caps_known, NULL); /* (the Dolby Vision row, once the TV has said) */
 }
@@ -977,7 +977,7 @@ static void preview_about(float x, float y, float w) {
   float ix = rtl ? x + w - 30 - AB_ICO : x + 30, asp; GLuint t = img_get(icon, 256, 256, &asp); if (t) gfx_image(t, ix, y + 28 + (about_hd() - AB_ICO) / 2, AB_ICO, AB_ICO, 0, WHITE_A(255), 0, 0, 1, 1);
   const char *stt = av ? T1("Version {v} is available", "v", av) : st == UPD_CHECKING ? T("Checking for updates…") : st == UPD_ERROR ? T("Could not check for updates") : st == UPD_NONE ? T("Up to date") : NULL; /* (no pill until a check against this project's releases really ran) */
   float sh = 16 + text_line_height(26), bh = text_line_height(46) + 4 + text_line_height(28) + 14 + sh, hd = about_hd(), ty = y + 28 + hd / 2 - bh / 2, tx = rtl ? ix - 30 : ix + AB_ICO + 30;
-  text_draw("AIOStreams", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, al); ty += text_line_height(46) + 4;
+  text_draw(SB_IPTVONLY ? "IPTV Origin" : "AIOStreams", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, al); ty += text_line_height(46) + 4;
   text_draw(T1("Version {v}", "v", update_current()[0] ? update_current() : "…"), tx, ty, 28, 500, WHITE_A(200), 0, 0, al); ty += text_line_height(28) + 14;
   float sw = stt ? 40 + text_width(stt, 26, 700, 0) : -14, sx = rtl ? tx - sw : tx; if (stt) gfx_rrect(sx, ty, sw, sh, sh / 2, av ? ACC : WHITE_A(24)); if (stt) text_draw(stt, sx + 20, ty + sh / 2 - text_line_height(26) / 2.0f, 26, 700, av ? ACC_FG : WHITE_A(230), 0, 0, ALIGN_LEFT);
   { const char *wl = T("What\xe2\x80\x99s new"); float ww = 40 + 26 + 10 + text_width(wl, 26, 700, 0), wx = rtl ? sx - 14 - ww : sx + sw + 14; int f = wnBtn; /* the version's page again */

@@ -1,92 +1,61 @@
-# AIOStreams for LG webOS (unofficial)
+# IPTV Origin for LG webOS (unofficial)
 
-> **Built on top of [stremio-origin](https://github.com/stremio-origin/webos).** This is stremio-origin's fast native
-> TV app (its screens, player, seek previews, subtitles and speed), with your AIOStreams server as its data source.
-> All credit for the app itself goes to the stremio-origin authors; see [Licences and credits](#licences-and-credits).
+> **Built on [stremio-origin](https://github.com/stremio-origin/webos)** by way of
+> [AIOStreams Origin](https://github.com/Abdelrahman-7gab/aiostreams-origin). It is stremio-origin's fast native TV app
+> (its screens, player, subtitles and speed) with one source only: **your IPTV provider**, fetched by the TV itself.
+> All credit for the app goes to the stremio-origin authors; see [Licences and credits](#licences-and-credits).
 
-A native app for LG webOS TVs. It signs in to **your own AIOStreams server** (its Jellyfin-compatible API, with
-Quick Connect, password and profiles) and shows your server's catalogs, titles, streams, Continue Watching, watched
-marks and favourites. No Stremio account needed.
+A native IPTV app for LG webOS TVs. Sign in with your IPTV provider (Xtream Codes, or an M3U playlist URL), then
+watch its films, series and live channels. There is no Stremio or AIOStreams account, server or addon.
 
-Unofficial. Not affiliated with AIOStreams, Stremio, Stremio Origin or LG. Work in progress: tested so far on one
-LG TV (webOS TV 7, 2022 model).
+Unofficial, and not affiliated with Stremio, Stremio Origin, AIOStreams or LG.
+
+## What you get
+- **Sign-in is your IPTV provider.** Pick Xtream Codes (server, user name, password) or M3U (playlist URL), then
+  press **Save and test**. The details stay on the TV (`iptv.json`, readable by the app only).
+- **Three tabs: Series, Movies (the start page) and Live TV.**
+  - Movies has one row for each of your provider's film categories (for example "Top 10 Egyptian movies").
+  - Series has one row for each of its series categories.
+  - Live TV opens All channels: a tab for each live category, channel up/down zapping, and HLS-to-TS failover.
+  - A provider with more than 60 film or series categories gets one "Other" row for the rest.
+- **Search** (the corner icon, or the green key) covers films, series and channels. Each result is marked
+  **Movie**, **Series** or **Live**.
+- The player, subtitles, Continue Watching, the library (kept on this TV), Player Studio, Home Studio, languages
+  and other general settings are the same as stremio-origin's.
+- The app id is `io.github.abdelrahman7gab.iptvorigin`, so it installs next to AIOStreams or Stremio Origin.
+- The update check reads this repository's releases.
 
 ## Download
-Get the latest release from the [releases page](https://github.com/Abdelrahman-7gab/native-aiostreams-webos/releases/latest),
-then install it as below. Each release has two files; pick one:
-
-| File | What it is |
-|---|---|
-| `io.github.abdelrahman7gab.nativeaio_<version>_arm.ipk` | **AIOStreams**: the plain app |
-| `io.github.abdelrahman7gab.nativeaio_<version>-iptv_arm.ipk` | **AIOStreams IPTV**: the same app plus your IPTV provider ([below](#aiostreams--iptv-a-second-build)) |
-
-Both have the same app id, so installing one replaces the other; your AIOStreams sign-in is kept.
-
-## What's different from stremio-origin
-- Sign-in is AIOStreams: your server address, then Quick Connect or user name and password (PIN), then who's watching.
-- Home, Discover, Search, title pages, episodes and the stream list come from your AIOStreams server, in its order.
-- Continue Watching, resume, watched marks and favourites sync with your server (and so with your other AIOStreams apps).
-- Settings add AIOStreams' playback options, synced with your server: Auto-play the first version, next-episode prompt
-  and countdown, "Are you still watching?", Find versions when a title opens. "Load previews before playing" is off,
-  so films start at once.
-- No Stremio services: title info, posters, trailers and subtitles come from your server (subtitles also from the file).
-- Stremio-only parts are hidden: Trakt, local profiles, the addon page, torrents, support and update cards.
-- The sign-in keyboard's Shift key gives the address symbols (`: / ? =` ...). You can leave out `https://`.
-  ◀ ▶ keys move the cursor to fix a typo, and a keyboard key hands typing to the TV's own keyboard.
-- The search keyboard has an Arabic layout (the عربي / ABC key), whatever the TV's keyboard languages are.
-
-## AIOStreams + IPTV (a second build)
-Each release also has an `..._<version>-iptv_arm.ipk`. It is the same app with IPTV added: live TV, films and series
-from your IPTV provider (Xtream Codes, or an M3U playlist URL). It has the same app id, so it replaces the plain app
-(the TV shows it as "AIOStreams IPTV"). Each build updates only to its own kind of package.
-
-- **Setup on the TV:** install the `-iptv` file, sign in to AIOStreams as usual, then Settings → IPTV. Pick the source,
-  type the server, user name and password (or the playlist address), then **Save and test**. The page shows how many
-  channels, films and series it found. The details are kept per TV: set them up on each TV once.
-- **Updating:** installing a newer `-iptv` file keeps both your AIOStreams sign-in and your IPTV details.
-- **What you get:**
-  - Home: a "Live now" band with the provider's channels, plus rows named "IPTV · Movies" and "IPTV · Series".
-  - All channels: one tab per category.
-  - Channel up/down zapping, with live failover between the HLS and TS streams.
-  - Search results marked with an "IPTV" chip.
-  - Title pages and the stream list that say "IPTV".
-- **Why it works where IPTV addons fail:** the TV fetches the lists and streams itself, from your home connection.
-  Providers that block cloud servers' IP addresses still work. The details stay on the TV, and nothing goes anywhere
-  except your provider.
-- **If nothing plays, or posters are blank:** most providers send their video over plain http (port 80). Some home
-  connections catch all plain http; WE / TE Data in Egypt does this when a line has used its monthly quota, sending
-  every http request to a notice page. The lists still load (the provider's own port is not caught), but no channel or
-  film plays. Check your quota (`*414#` or the My WE app) and restart the router; opening `http://example.com` in a
-  browser on the same Wi-Fi shows whether plain http works. A VPN on the router also gets around it.
-- **Not yet:** the EPG link is saved but not used for a guide; no catch-up or timeshift.
-- **Diagnosis:** launching the app with `{"iptvProbe":1}` (for example `ares-launch -d <tv> io.github.abdelrahman7gab.nativeaio -p '{"iptvProbe":1}'`)
-  logs where a few channel, film and poster links lead, hop by hop, with kinds only (no addresses or logins).
-- Design, limits and the mock provider: [docs/IPTV.md](docs/IPTV.md).
+Get the latest `io.github.abdelrahman7gab.iptvorigin_<version>_arm.ipk` from the
+[releases page](https://github.com/Abdelrahman-7gab/iptv-origin/releases/latest) and install it as below.
 
 ## Install on your TV
 You need an LG account and the TV in Developer Mode:
-1. On the TV, install **Developer Mode** from the LG Content Store, sign in with your LG account, turn
-   **Dev Mode Status** on (the TV restarts), then turn **Key Server** on.
-2. Get the `.ipk` file (the GitHub releases page, or build it yourself, below).
+1. On the TV, install **Developer Mode** from the LG Content Store and sign in with your LG account.
+2. Turn **Dev Mode Status** on (the TV restarts), then turn **Key Server** on.
 
-**Without a terminal:** use [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop)
-("Device Manager for webOS"): add the TV, type the passphrase shown in the Developer Mode app, then install the `.ipk`.
+**Without a terminal:** use [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop). Add the TV, type
+the passphrase shown in the Developer Mode app, then install the `.ipk`.
 
 **With a terminal** (the [webOS CLI](https://webostv.developer.lge.com/develop/tools/cli-installation), `npm i -g @webos-tools/cli`):
 ```sh
 ares-setup-device                 # add the TV: its IP, port 9922, user "prisoner"
 ares-novacom --device tv --getkey # then type the 6-character passphrase from the Developer Mode app yourself
-ares-install --device tv io.github.abdelrahman7gab.nativeaio_<version>_arm.ipk
+ares-install --device tv io.github.abdelrahman7gab.iptvorigin_<version>_arm.ipk
 ```
-Open **AIOStreams** from the TV's app list and sign in with your server address (Quick Connect or a password).
+Developer Mode lasts a limited time. Open the Developer Mode app now and then and press **Extend**. If it runs out,
+LG removes the apps you installed this way.
 
-## Keep Developer Mode on
-Developer Mode only lasts a limited time (the Developer Mode app shows what is left). Open the Developer Mode
-app now and then and press **Extend** while the TV is online. If it runs out, LG turns Developer Mode off at the
-next restart and removes the apps you installed this way; you would then reinstall.
+## If nothing plays
+Most providers send video over plain http (port 80). Some home connections intercept all plain http. For example,
+WE / TE Data in Egypt sends every http request to a notice page once a line has used its monthly quota. When that
+happens, the lists still load but nothing plays. To fix it:
+- Check your quota, then restart the router.
+- Open `http://example.com` in a browser on the same Wi-Fi to see whether plain http works.
+- A VPN on the router also gets around it.
 
-## Uninstall
-From the TV's app list (hold OK on the app, then remove), or `ares-install --device tv -r io.github.abdelrahman7gab.nativeaio`.
+For a diagnosis, launch the app with `{"iptvProbe":1}`. It logs where a few links lead, by kind only, with no
+addresses or logins. Design, limits and the mock provider are in [docs/IPTV.md](docs/IPTV.md).
 
 ## Build it yourself (Apple silicon Mac)
 ```sh
@@ -94,38 +63,27 @@ tools/setup-toolchain.sh   # zig and the webOS SDK into toolchain/ (~400 MB, onc
 tools/build.sh mac --run   # Mac preview (needs Homebrew sdl2)
 tools/build.sh webos       # the TV binary
 tools/package.sh           # build/<id>_<version>_arm.ipk
-IPTV=1 tools/build.sh webos && IPTV=1 tools/package.sh   # the IPTV build: build/<id>_<version>-iptv_arm.ipk
-tools/package-both.sh      # both packages for a release, with their SHA-256
-tools/tv.sh run            # install, start and show the log (DEVICE=<your ares device name>)
+tests/iptv/run.sh          # the IPTV addon against the mock provider
 ```
-
-## Known limits
-- Needs an AIOStreams server you can reach from the TV, with its Jellyfin apps option on.
-- Debrid and HTTP streams only: no torrent (P2P) engine.
-- Some stremio-origin features are hidden or idle here: Trakt (your server syncs it), local profiles,
-  the addon page, crash reports and Share logs, the support card, the first-start tour.
-- Updates: the app checks this project's GitHub releases; installing one needs the Homebrew Channel (rooted TVs),
-  otherwise reinstall the new `.ipk` as above.
+Every build is IPTV-only (`-DSB_IPTV=1 -DSB_IPTVONLY=1`). The AIOStreams code from upstream is still in the tree,
+but this build never uses it, which keeps merges from aiostreams-origin simple. `tools/make-icons.py` draws the icon.
 
 ## Privacy
-Your server address and sign-in token stay on the TV. The app talks to your AIOStreams server, plus a few public
-services for pictures, trailers and ratings (TMDB images, Wikidata, IMDb, YouTube). It uses no Stremio or
-stremio-origin service, and sends no crash reports, logs or analytics.
-The IPTV build also talks to the IPTV provider you set up, and only from the TV. Its details are saved only on the TV,
-and are never written to logs.
+The app talks only to the IPTV provider you set up, plus the logo and poster addresses that provider lists. It never
+writes your provider's details to the logs, and it sends no crash reports, logs or analytics.
 
 ## Licences and credits
-This combined work is AGPL-3.0 ([LICENSE](LICENSE)); the parts from stremio-origin stay GPL-3.0 (GPLv3 §13 allows the combination).
+This combined work is AGPL-3.0 ([LICENSE](LICENSE)). The parts from stremio-origin stay GPL-3.0 (GPLv3 §13 allows
+the combination).
 - [stremio-origin/webos](https://github.com/stremio-origin/webos) (GPL-3.0): the app itself (almost all of `src/`,
-  `assets/`, `tests/`, most of `tools/`). Licence in `third_party/licenses/stremio-origin-LICENSE`; per-file notices kept.
-- [AIOStreams](https://github.com/Viren070/AIOStreams) by Viren070 (AGPL-3.0): the server this app uses, and its
-  logo (from its `branding/` folder, unmodified) for the icon and start screen.
-- [native-aio](https://github.com/thomasrtg/native-aio) by thomasrtg (AGPL-3.0): a native AIOStreams client for
-  Samsung TVs, used as a reference.
+  `assets/`, `tests/` and most of `tools/`). Its licence is in `third_party/licenses/stremio-origin-LICENSE`, and the
+  per-file notices are kept.
+- [AIOStreams Origin](https://github.com/Abdelrahman-7gab/aiostreams-origin) (AGPL-3.0): the fork this app comes
+  from, which first carried the on-TV IPTV addon.
 - [IPTV-Stremio-Addon](https://github.com/Abdelrahman-7gab/IPTV-Stremio-Addon) and its upstream
-  [Inside4ndroid/IPTV-Stremio-Addon](https://github.com/Inside4ndroid/IPTV-Stremio-Addon) (MIT): the concept and
-  provider handling (Xtream Codes, M3U) that the IPTV build's on-TV addon (`src/core/iptvaddon.c`) ports to C.
+  [Inside4ndroid/IPTV-Stremio-Addon](https://github.com/Inside4ndroid/IPTV-Stremio-Addon) (MIT): the concept and the
+  provider handling (Xtream Codes, M3U) that `src/core/iptvaddon.c` ports to C.
 - [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4): the webOS SDK the build uses.
-- Third-party libraries (details in `third_party/licenses/README.txt`): FreeType, HarfBuzz, FriBidi, libass, cJSON,
-  stb, qrcodegen, libwebp, SDL2, micro-ecc (BSD-2-Clause), Brad Conte's crypto-algorithms (public domain),
-  FFmpeg (LGPL-2.1, optional DTS converter), libdovi (MIT, optional), Lucide (ISC) and Phosphor (MIT) icons.
+- The third-party libraries are listed in `third_party/licenses/README.txt`: FreeType, HarfBuzz, FriBidi, libass,
+  cJSON, stb, qrcodegen, libwebp, SDL2, micro-ecc, crypto-algorithms, FFmpeg (optional), libdovi (optional), and
+  the Lucide and Phosphor icons.

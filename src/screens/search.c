@@ -385,8 +385,9 @@ static void draw(void) {
     if (is_coll(it)) { const char *tg = T("Collection"); float fs = 18, tw = text_width(tg, fs, 700, 0.2f), h = 32, w = 12 + 8 + 8 + tw + 12, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 354 - 12 - h; /* a collection: the app's glass tag on its poster */
       gfx_rrect(px, py, w, h, h / 2, BLACK_A(165)); gfx_ring(px, py, w, h, h / 2, 1.2f, WHITE_A(44)); gfx_circle(px + 12 + 4, py + h / 2, 4, ACC2 | 0xff000000u); text_draw(tg, px + 12 + 8 + 8, py + (h - text_line_height(fs)) / 2, fs, 700, WHITE_A(240), 0.2f, 0, ALIGN_LEFT); }
 #if SB_IPTV
-    if (!strncmp(it->id, "iptv_", 5)) { float fs = 18, tw = text_width("IPTV", fs, 800, 1.2f), h = 32, w = 13 + tw + 13, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 12; /* the IPTV addon's title: said on its poster (the same name may be an AIOStreams title beside it) */
-      gfx_rrect(px, py, w, h, h / 2, RGBA(12, 11, 17, 199)); text_draw("IPTV", px + 13, py + (h - text_line_height(fs)) / 2, fs, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
+    if (!strncmp(it->id, "iptv_", 5)) { const char *lb = !SB_IPTVONLY ? "IPTV" : !strcmp(it->type, "series") ? T("Series") : !strcmp(it->type, "movie") ? T("Movie") : T("Live"); /* (IPTV Origin: what kind of title it is) */
+      float fs = 18, tw = text_width(lb, fs, 800, 1.2f), h = 32, w = 13 + tw + 13, px = rtl ? x + 236 - 12 - w : x + 12, py = y + 12; /* the IPTV addon's title: said on its poster (the same name may be an AIOStreams title beside it) */
+      gfx_rrect(px, py, w, h, h / 2, RGBA(12, 11, 17, 199)); text_draw(lb, px + 13, py + (h - text_line_height(fs)) / 2, fs, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
 #endif
     if (pass && hp > 0 && !is_coll(it)) hold_trace_draw(x, y, 236, 354, 16, ease_apply(EASE_IN_OUT, hp));
     lift_end(lk, x, y, 236, 354, 16);

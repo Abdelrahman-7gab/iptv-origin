@@ -60,8 +60,14 @@ static void replace_in(char *s, size_t cap, const char *from, const char *to) {
 
 /* ---- account ------------------------------------------------------------------------------ */
 int sb_init(void) { return 1; }
+#if SB_IPTVONLY
+/* IPTV Origin: "signed in" is a provider set up on this TV (core/iptvaddon.c); no account, no server */
+int sb_signed_in(void) { IptvConf c; int ok = iptv_conf_get(&c) > 0; memset(&c, 0, sizeof c); return ok; }
+const char *sb_auth_key(void) { return sb_signed_in() ? "iptv" : NULL; }
+#else
 const char *sb_auth_key(void) { return aio_signed_in(&AIO) ? AIO.token : NULL; } /* (the AIOStreams session: core/aioaddon.c) */
 int sb_signed_in(void) { return aio_signed_in(&AIO); }
+#endif
 /* the account's session ended elsewhere (a sign-out on the phone that signed this TV in, or any logout of the same
    key): Stremio's API answers {"error":{"code":1,"message":"Session does not exist"}}. Taken as signed out: the dead
    key goes, everything kept on this device stays (library, profiles, Trakt), and the app opens the sign-in with a word
@@ -73,12 +79,21 @@ int sb_session_check(const cJSON *j) { const cJSON *e = js_obj(j, "error"); if (
   int code = (int)js_num(e, "code", 0); const char *m = js_str(e, "message", ""); if (code != 1 && !strstr(m, "Session does not exist")) return 0;
   session_gone(); return 1; }
 int sb_session_gone_take(void) { int g = sessGone; sessGone = 0; return g; }
+#if SB_IPTVONLY
+const char *sb_user_email(void) { IptvConf c; iptv_conf_get(&c); int m3u = c.type == IPTV_M3U; memset(&c, 0, sizeof c); return m3u ? "IPTV \xc2\xb7 M3U playlist" : "IPTV \xc2\xb7 Xtream Codes"; }
+const char *sb_user_id(void) { return "iptv"; }
+#else
 const char *sb_user_email(void) { static char b[300]; snprintf(b, sizeof b, "%s%s%s", AIO.user_name, AIO.server_name[0] ? " \xc2\xb7 " : "", AIO.server_name); return b; } /* (who, on which server) */
 const char *sb_user_id(void) { return AIO.user_id; }
+#endif
 void sb_finish_login(const char *ak, SbCb cb, void *ud) { /* signed in already (login.c filled AIO and saved it): this TV's person enters */
   (void)ak; profiles_account_enter(sb_user_id()); store_flush(); cb(1, NULL, ud);
 }
-void sb_logout(void) { aio_store_forget(); sb_forget_local(); } /* (the server ends the token in the background) */
+#if SB_IPTVONLY
+void sb_logout(void) { iptv_conf_remove(); sb_forget_local(); }
+#else
+void sb_logout(void) { aio_store_forget(); sb_forget_local(); }
+#endif /* (the server ends the token in the background) */
 static unsigned adGen; static int adGenOk; /* (see addon_gen) */
 void sb_forget_local(void) { profiles_account_leave(); /* (this account's profiles parked under its id, main in use: what follows is main's and the account's) */ if (scrobble_state() != TRAKT_OFF) scrobble_unlink(); tw_forget(); traktrows_forget(); store_remove("notifs"); /* (another account's new episodes and Trakt rows never show to the next one) */ /* (Trakt goes with the account: connected under it, never left for the next one) */ store_remove("authKey"); store_remove("user"); store_remove("addons"); store_remove("lib"); store_remove("streams"); store_flush(); lib_invalidate(); adGenOk = 0; }
 /* addons */
@@ -107,7 +122,7 @@ static void on_addons(int st, const unsigned char *b, size_t n, void *ud) {
   ChBox *x = ud; cJSON *man = st == 200 ? net_json(b) : NULL; if (st == 401) session_gone();
   cJSON *got = cJSON_CreateArray(); if (cJSON_IsObject(man)) { cJSON *ad = cJSON_CreateObject(); cJSON_AddStringToObject(ad, "transportUrl", AIO_MANIFEST); cJSON_AddItemToObject(ad, "manifest", man); cJSON_AddItemToArray(got, ad); } else cJSON_Delete(man);
 #if SB_IPTV
-  if (cJSON_GetArraySize(got) && x->iptv) { cJSON *ad = cJSON_CreateObject(); cJSON_AddStringToObject(ad, "transportUrl", IPTV_MANIFEST); cJSON_AddItemToObject(ad, "manifest", x->iptv); x->iptv = NULL; cJSON_AddItemToArray(got, ad); } /* (beside the AIOStreams addon, after it: its rows next to the server's) */
+  if ((cJSON_GetArraySize(got) || SB_IPTVONLY) && x->iptv) { cJSON *ad = cJSON_CreateObject(); cJSON_AddStringToObject(ad, "transportUrl", IPTV_MANIFEST); cJSON_AddItemToObject(ad, "manifest", x->iptv); x->iptv = NULL; cJSON_AddItemToArray(got, ad); } /* (beside the AIOStreams addon, after it: its rows next to the server's) */
   cJSON_Delete(x->iptv);
 #endif
   int changed = 0; addAdded = addRemoved = 0;
@@ -118,13 +133,16 @@ static void on_addons(int st, const unsigned char *b, size_t n, void *ud) {
       const cJSON *a; cJSON_ArrayForEach(a, got) if (!cur || !has_addon(cur, js_str(a, "transportUrl", ""))) addAdded++;
       if (cur) cJSON_ArrayForEach(a, cur) if (!has_addon(got, js_str(a, "transportUrl", ""))) addRemoved++;
       store_set_node("addons", cJSON_Duplicate(got, 1)); store_flush(); changed = 1; adGenOk = 0; }
+    if (SB_IPTVONLY) fprintf(stderr, "[addons] sync: the IPTV addon, %d catalogs%s\n", cJSON_GetArraySize(js_arr(js_obj(cJSON_GetArrayItem(got, 0), "manifest"), "catalogs")), changed ? "" : ", nothing changed"); else
     fprintf(stderr, "[addons] sync: the AIOStreams addon, %d librar%s%s\n", cJSON_GetArraySize(js_arr(js_obj(cJSON_GetArrayItem(got, 0), "manifest"), "catalogs")) - 2, "ies", changed ? "" : ", nothing changed");
     free(next); free(curs);
   }
   cJSON_Delete(got); if (x->cb) x->cb(changed, x->ud); free(x);
 }
 #if SB_IPTV
-static void on_iptv_manifest(int st, const unsigned char *b, size_t n, void *ud) { (void)n; ChBox *x = ud; cJSON *m = st == 200 ? net_json(b) : NULL; if (cJSON_IsObject(m)) x->iptv = m; else cJSON_Delete(m); net_get(AIO_MANIFEST, on_addons, x); }
+static void on_iptv_manifest(int st, const unsigned char *b, size_t n, void *ud) { (void)n; ChBox *x = ud; cJSON *m = st == 200 ? net_json(b) : NULL; if (cJSON_IsObject(m)) x->iptv = m; else cJSON_Delete(m);
+  if (SB_IPTVONLY) { on_addons(0, NULL, 0, x); return; } /* (IPTV Origin: the IPTV addon alone) */
+  net_get(AIO_MANIFEST, on_addons, x); }
 #endif
 /* the account's addons: the one built-in AIOStreams addon (core/aioaddon.c), its catalogs the server's libraries */
 void sb_sync_addons(void (*cb)(int, void *), void *ud) {
@@ -153,7 +171,11 @@ static int board_defs(CatalogDef *out, int max, int from) {
       const char *ctype = js_str(cat, "type", NULL), *cid = js_str(cat, "id", NULL); char ex[200];
       if (ctype && cid && *ctype && *cid && addon_cat_default_extra(cat, ex, sizeof ex) == 0 && seen++ >= from && n < max) {
         CatalogDef *d = &out[n++]; const char *nm = js_str(cat, "name", ""); char title[96], key[48], path[SB_ADDON_REQ], te[96], ie[300];
-        snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ctype)); { const char *aid = js_str(js_obj(ad, "manifest"), "id", NULL); unsigned long long h = 1469598103934665603ull; const char *parts[3] = { aid ? aid : base, ctype, cid }; /* (stable: an addon installed or removed elsewhere in the list changes no other catalog's key) */
+        snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ctype));
+#if SB_IPTVONLY
+        if (*nm) snprintf(title, sizeof title, "%s", nm); /* (IPTV Origin: the provider's group as it names it; the tab says films or series) */
+#endif
+        { const char *aid = js_str(js_obj(ad, "manifest"), "id", NULL); unsigned long long h = 1469598103934665603ull; const char *parts[3] = { aid ? aid : base, ctype, cid }; /* (stable: an addon installed or removed elsewhere in the list changes no other catalog's key) */
           for (int q = 0; q < 3; q++) { for (const char *c = parts[q]; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull; h = (h ^ 0x1f) * 1099511628211ull; }
           snprintf(key, sizeof key, "h%016llx", h); }
         addon_urlenc(ctype, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
@@ -978,7 +1000,7 @@ static void pull_done(void *ud) { PullJob *j = ud; int changed = 0;
   else fprintf(stderr, "[lib] sync failed (%d)\n", j->rc);
   libSyncing = 0; aio_items_free(&j->cw); aio_items_free(&j->fav); if (j->cb) j->cb(changed, j->ud); free(j); }
 void sb_pull_library(void (*cb)(int, void *), void *ud) {
-  if (!sb_signed_in() || libSyncing) { if (cb) cb(0, ud); return; }
+  if (SB_IPTVONLY || !sb_signed_in() || libSyncing) /* (IPTV Origin: the library lives on this TV only) */ { if (cb) cb(0, ud); return; }
   libSyncing = 1; libSyncT = SDL_GetTicks(); PullJob *j = calloc(1, sizeof *j); if (!j) { libSyncing = 0; if (cb) cb(0, ud); return; } j->s = AIO; j->cb = cb; j->ud = ud; aio_bg(pull_work, pull_done, j); }
 /* the server's watched marks (meta.aioPlayed, videos[].aioPlayed: core/aioaddon.c) into the title's library entry */
 static void lib_apply_played(const char *type, const char *id, const cJSON *m) {

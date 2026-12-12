@@ -332,7 +332,7 @@ static void dc_check(void) {
     char gen[200] = ""; const cJSON *gs = js_arr(D.meta, "genres"); if (gs) { int n = 0; const cJSON *g; cJSON_ArrayForEach(g, gs) { if (n >= 3 || !cJSON_IsString(g)) break; size_t l = strlen(gen); snprintf(gen + l, sizeof gen - l, "%s%s", n ? T(", ") : "", T(g->valuestring)); n++; } }
     const char *ln = js_str(D.meta, "locName", ""), *ll = js_str(D.meta, "locLogo", ""); /* a translated name beside an English logo */
 #if SB_IPTV
-    if (!strncmp(ID(), "iptv_", 5)) { meta_prep(&DC.mp[0], ml, gen, "IPTV", 27); DC.mp[1] = DC.mp[0]; } else /* (from the IPTV addon, not AIOStreams: said first on the meta line) */
+    if (!SB_IPTVONLY && !strncmp(ID(), "iptv_", 5)) { meta_prep(&DC.mp[0], ml, gen, "IPTV", 27); DC.mp[1] = DC.mp[0]; } else /* (from the IPTV addon, not AIOStreams: said first on the meta line) */
 #endif
     { meta_prep(&DC.mp[0], ml, gen, NULL, 27); meta_prep(&DC.mp[1], ml, gen, *ln && !*ll ? ln : NULL, 27); } }
   for (int i = 0; i < D.nseasons; i++) { char *lbl = DC.sLbl[i]; if (D.seasons[i].n == 0) snprintf(lbl, sizeof DC.sLbl[i], "%s", T("Specials")); else { char n[8]; snprintf(n, sizeof n, "%d", D.seasons[i].n); snprintf(lbl, sizeof DC.sLbl[i], "%s", T1("Season {n}", "n", n)); }

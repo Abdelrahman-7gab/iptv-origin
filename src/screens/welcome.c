@@ -269,7 +269,7 @@ static void settings_page(float a, int focus, float usbOn, int about) { /* about
   if (about) { /* About as it is (settings.c): the app's card (its icon, name, version, Up to date, What's new), then its rows */
     float cx = px + 30, cw = pw - 60, cy = py + 98, ch = 200; gfx_rrect(cx, cy, cw, ch, 18, RGB(0x1c, 0x1a, 0x24));
     { static char icn[1100]; if (!icn[0]) snprintf(icn, sizeof icn, "file://%s/icon.png", plat_asset_dir()); float asp; GLuint t = img_get(icn, 256, 256, &asp); if (t) gfx_image(t, cx + 30, cy + 30, 140, 140, 0, WHITE_A(255), 0, 0, 1, 1); }
-    float tx = cx + 30 + 140 + 30, ty = cy + 24, sh = 16 + text_line_height(26); text_draw("AIOStreams", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, ALIGN_LEFT); ty += text_line_height(46) + 4;
+    float tx = cx + 30 + 140 + 30, ty = cy + 24, sh = 16 + text_line_height(26); text_draw(SB_IPTVONLY ? "IPTV Origin" : "AIOStreams", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, ALIGN_LEFT); ty += text_line_height(46) + 4;
     text_draw(T1("Version {v}", "v", update_current()[0] ? update_current() : "1.2.0"), tx, ty, 28, 500, WHITE_A(200), 0, 0, ALIGN_LEFT); ty += text_line_height(28) + 14;
     { const char *u = T("Up to date"), *wl = T("What\xe2\x80\x99s new"); float sw = 40 + text_width(u, 26, 700, 0), ww = 40 + 26 + 10 + text_width(wl, 26, 700, 0);
       gfx_rrect(tx, ty, sw, sh, sh / 2, WHITE_A(24)); text_draw(u, tx + 20, ty + sh / 2 - text_line_height(26) / 2.0f, 26, 700, WHITE_A(230), 0, 0, ALIGN_LEFT);

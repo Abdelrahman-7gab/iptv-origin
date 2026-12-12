@@ -1,18 +1,23 @@
-# The IPTV build
+# IPTV Origin: the IPTV-only build
 
-One source tree, two packages:
+`tools/build.sh` always builds with `-DSB_IPTV=1 -DSB_IPTVONLY=1`, into one package: `tools/package.sh` makes
+`build/<id>_<version>_arm.ipk`. The app id is `io.github.abdelrahman7gab.iptvorigin`.
 
-| Build | Command | Package | Title on the TV |
-|---|---|---|---|
-| AIOStreams | `tools/build.sh webos` + `tools/package.sh` | `<id>_<version>_arm.ipk` | AIOStreams |
-| AIOStreams + IPTV | `IPTV=1 tools/build.sh webos` + `IPTV=1 tools/package.sh` | `<id>_<version>-iptv_arm.ipk` | AIOStreams IPTV |
+`SB_IPTV` turns on the on-TV IPTV addon, which came from AIOStreams Origin's "AIOStreams + IPTV" build. `SB_IPTVONLY`
+makes that addon the only source:
+- Being "signed in" means a provider is saved (`iptv.json`). The sign-in screen is the provider page
+  (`screens/login.c`, `L.iptv == 2`). A successful Save and test goes into the app.
+- The addon list is the IPTV addon alone. The library stays on the TV, and no AIOStreams call is ever made.
+- Each film or series category of the provider is a catalog of its own (`grp_catalogs`). The first 59 are separate;
+  past 60, the rest share "Other". Each catalog becomes a row: Movies (the Home board) shows the film groups, and
+  Series (the old Discover board, as a Home-style board) shows the series groups. Rows load as they are reached, and
+  only the first page of each is asked for.
+- Live TV is the third tab. It opens All channels, with one tab per live category.
+- Search results carry a "Movie", "Series" or "Live" chip.
+- Settings has no AIOStreams, Stremio, Keys or Log out entries. "IPTV provider" opens the provider page, and Remove
+  there signs out.
 
-`tools/package-both.sh` makes both and prints their SHA-256. Both use the same app id, so installing one replaces
-the other. Both files can sit in the same GitHub release: `src/core/update.c` makes the plain build take only
-`_arm.ipk` files without `-iptv` and the IPTV build take only `-iptv_arm.ipk` files.
-
-`IPTV=1` adds `-DSB_IPTV=1` and builds into `build/<target>-iptv`. Every IPTV line is behind `#if SB_IPTV`. The plain
-build compiles `src/core/iptvaddon.c` to nothing, and its binary has no `iptv://` string.
+The AIOStreams sections below describe what the code does when `SB_IPTVONLY` is off (upstream AIOStreams Origin).
 
 ## Why
 
@@ -119,11 +124,12 @@ Home refresh.
 ## Testing on the Mac
 
 ```sh
-IPTV=1 tools/build.sh mac
-AIO_MOCK=1 AIO_MOCK_SIGNIN=1 SB_ASSETS=assets build/mac-iptv/aiostreams
+tools/build.sh mac
+AIO_MOCK=1 SB_ASSETS=assets build/mac/aiostreams
+tests/iptv/run.sh
 ```
 
-Open Settings → IPTV. Without a saved provider, the form is pre-filled with the mock (`mock.aio` / `mock` / `mock`).
+The sign-in page opens. Without a saved provider, its form is pre-filled with the mock (`mock.aio` / `mock` / `mock`).
 The fake Xtream server lives in `src/core/mock.c` and `tools/mock.json` (key `iptv`).
 
 - Password `wrong` gives "Wrong user name or password."

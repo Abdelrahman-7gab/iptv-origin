@@ -1,5 +1,5 @@
 /* Updates: once a start (calm, at most every 6 hours unless asked) the newest release of THIS package
-   (<appid>_<x.y.z>_arm.ipk in github.com/Abdelrahman-7gab/native-aiostreams-webos releases) is compared with the
+   (<appid>_<x.y.z>_arm.ipk in github.com/Abdelrahman-7gab/iptv-origin releases) is compared with the
    running version; a newer one shows the notice from the Settings icon, and Settings > About installs it
    through the Homebrew Channel, which checks the file's SHA-256. */
 #ifndef SB_UPDATE_H
