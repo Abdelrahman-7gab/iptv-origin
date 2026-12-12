@@ -737,10 +737,10 @@ static void so_draw(void) {
 }
 static const Item *so_focused(void) { return q_focused(); }
 /* a result tapped (or OK on it): search closes and the title opens, the keyboard up or not */
-static void so_open(const Item *it) { Item c = *it; sOpen = 0; Q.editing = 0; phone_keyboard(0); tween_set(&sA, 0); app_overlay = NULL; app_open_item(&c); }
+static void so_open(const Item *it) { Item c = *it; extern double app_back_guard; if (Q.editing || phone_keyboard_on()) app_back_guard = app_now() + 0.6; sOpen = 0; Q.editing = 0; phone_keyboard(0); tween_set(&sA, 0); app_overlay = NULL; app_open_item(&c); }
 Screen searchLayer = { NULL, NULL, so_key, so_tick, so_draw, so_focused, so_open, q_text, NULL, NULL };
 static void so_kb_gone(void) { Q.editing = 0; }
-void ph_search_open(void) { extern void (*phKeyboardGone)(void); phKeyboardGone = so_kb_gone; if (app_overlay && app_overlay != &searchLayer) return; app_overlay = &searchLayer; sOpen = 1; tween_to(&sA, 1, 0.24f, EASE_WEB); Q.fr = -1; Q.editing = 1; phone_keyboard(1); }
+void ph_search_open(void) { extern void (*phKeyboardGone)(void); phKeyboardGone = so_kb_gone; if (app_overlay && app_overlay != &searchLayer) return; app_overlay = &searchLayer; sOpen = 1; tween_to(&sA, 1, 0.24f, EASE_WEB); Q.fr = -1; int had = 0; for (int i = 0; i < Q.nd; i++) had |= Q.res[i].n > 0; Q.editing = !(Q.q[0] && had); if (Q.editing) phone_keyboard(1); } /* (the last search's results back: the keyboard stays down until the field is tapped) */
 int ph_search_on(void) { return sOpen; }
 static void so_key_back(void);
 void ph_search_close(void) { if (sOpen) so_key_back(); } /* (a place in the bar tapped: search goes, the page shows) */
