@@ -46,3 +46,10 @@ DARK, DEEP = (0x14, 0x10, 0x22), (0x06, 0x05, 0x0b)
 bg = canvas(1920, 1080, DARK, DEEP); paste(bg, mark(320, 3), 800, 380); png(os.path.join(ROOT, 'pkg/bgImage.png'), bg)
 rc = canvas(400, 350, DARK, DEEP); paste(rc, mark(180, 3), 110, 85); png(os.path.join(ROOT, 'pkg/imageForRecents.png'), rc)
 png(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ROOT, 'splashbg.png'), canvas(960, 540, DARK, DEEP))
+# Android TV: launcher icons, the channel logo and the banner (the mark on the dark backdrop)
+A = os.path.join(ROOT, 'androidtv/app/src/main/res')
+for d, n in (('mipmap-xhdpi', 96), ('mipmap-xxhdpi', 144), ('mipmap-xxxhdpi', 192)):
+    png(os.path.join(A, d, 'ic_launcher.png'), mark(n))
+png(os.path.join(A, 'drawable-nodpi/channel_logo.png'), mark(320))
+for d, w, h in (('drawable-xhdpi', 640, 360), ('drawable-xxhdpi', 960, 540)):
+    b = canvas(w, h, DARK, DEEP); m = h * 2 // 3; paste(b, mark(m, 3), (w - m) // 2, (h - m) // 2); png(os.path.join(A, d, 'banner.png'), b)

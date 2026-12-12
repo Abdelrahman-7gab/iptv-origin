@@ -436,9 +436,16 @@ int sb_search_defs(const char *q, CatalogDef *out, int max) {
 }
 
 /* ---- pictures ------------------------------------------------------------------------------ */
+/* pages drawn at 4K (Android TV on a strong box, img_hidpi): each picture from a source twice as wide, so it is not
+   stretched; everywhere else the sizes as before */
+#ifdef SB_ANDROIDTV
+static int pic_hidpi(void) { extern int img_hidpi(void); return img_hidpi(); }
+#else
+static int pic_hidpi(void) { return 0; }
+#endif
 const char *sb_poster_of(const Item *it, char *buf, size_t cap) { if (getenv("SB_POSTER_FAIL")) { snprintf(buf, cap, "https://invalid.invalid/poster/%s.jpg", it->id); return buf; } /* (development: every poster fails, to see the stand-ins) */
   if (it->poster[0]) { copy_str(buf, cap, it->poster);
-    if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w500/", "/t/p/w780/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], "/t/p/w342/"); }
+    if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w500/", "/t/p/w780/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], "/t/p/w342/"); if (pic_hidpi()) replace_in(buf, cap, "/t/p/w342/", "/t/p/w500/"); } /* (a card ~460 px wide at 4K) */
     return buf; }
   buf[0] = 0; return buf; /* (AIOStreams fork: the server's pictures only, no public image service by IMDb id) */
 }
@@ -450,9 +457,11 @@ static const char *bg_of(const Item *it, char *buf, size_t cap) {
    stretched 1.5 times and showed its blocks); the decode scales it to the card */
 const char *sb_bg_small(const Item *it, char *buf, size_t cap) { bg_of(it, buf, cap);
   if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w300/", "/t/p/w500/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], "/t/p/w780/"); }
+  if (pic_hidpi()) replace_in(buf, cap, "/t/p/w780/", "/t/p/w1280/"); /* (a card 920 px wide at 4K) */
   return buf; }
 const char *sb_bg_mid(const Item *it, char *buf, size_t cap) { bg_of(it, buf, cap);
   if (find_in(buf, "image.tmdb.org/t/p/")) replace_in(buf, cap, "/t/p/original/", "/t/p/w1280/");
+  if (pic_hidpi()) replace_in(buf, cap, "/t/p/w1280/", "/t/p/original/"); /* (the whole screen's backdrop, 3840 wide where TMDB has it) */
   return buf; }
 const char *sb_logo_of(const Item *it, char *buf, size_t cap) { if (it->logo[0]) copy_str(buf, cap, it->logo); else buf[0] = 0; return buf; }
 /* "2h 10min", "130 min", "1 h 5 m" (a year or a year span is not a count of minutes) */

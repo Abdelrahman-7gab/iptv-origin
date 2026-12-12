@@ -236,6 +236,10 @@ static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestR
   else if (!strcmp(a0, "EAC3")) sc += 14; else if (!strcmp(a0, "AC3")) sc += 12; else if (!strcmp(a0, "AAC")) sc += 8; else if (!strcmp(a0, "Opus") || !strcmp(a0, "FLAC")) sc -= 15;
   if (strstr(au, "Atmos")) sc += 6;
   int nodec = 0; if (has_word(l, "av1") && !c->av1) { sc -= 200; nodec = 1; } /* nothing to fall back to: the picture won't decode */
+#ifdef SB_ANDROIDTV
+  { static int no10 = -1; if (no10 < 0) { const char *cv = getenv("SB_TVCAPS"); no10 = cv && strstr(cv, "hevc10=0") ? 1 : 0; } /* (a box with no 10-bit HEVC decoder says so: Android TV only; LG TVs all decode it) */
+    if (no10 && (has_word(l, "x265") || has_word(l, "h265") || has_word(l, "hevc") || strstr(l, "h 265")) && (strstr(l, "10bit") || strstr(l, "10 bit") || hd[0])) { sc -= 200; nodec = 1; } }
+#endif /* SB_ANDROIDTV */
   { int ten = has_word(l, "10bit") || strstr(l, "10 bit") || has_word(l, "hi10") || has_word(l, "hi10p"), hevc = has_word(l, "x265") || has_word(l, "hevc") || has_word(l, "h265") || strstr(l, "h 265");
     int avc = has_word(l, "x264") || has_word(l, "h264") || strstr(l, "h 264") || has_word(l, "avc");
     if ((has_word(l, "hi10") || has_word(l, "hi10p") || (ten && avc)) && !hevc) return 0; /* 10-bit H.264 (Hi10P, common in anime): no TV's decoder takes it, the player only fails */

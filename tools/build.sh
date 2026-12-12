@@ -3,6 +3,8 @@
 # Builds IPTV Origin (native, from Stremio Origin by way of AIOStreams Origin) for one target:
 #   tools/build.sh mac            -> build/mac/aiostreams        (the Mac preview, Homebrew SDL2 + OpenGL 2.1)
 #   tools/build.sh webos          -> build/webos/aiostreams      (LG webOS, ARMv7, SDL2 + GLES2)
+#   tools/build.sh atv-arm64      -> build/atv-arm64-v8a/libmain.so     (Android TV, 64-bit; tools/androidtv/apk.sh packs it)
+#   tools/build.sh atv-armv7      -> build/atv-armeabi-v7a/libmain.so   (Android TV, 32-bit boxes)
 #   tools/build.sh mac --run      -> build and start it
 #   Always the IPTV-only build: -DSB_IPTV=1 -DSB_IPTVONLY=1 (docs/IPTV.md)
 # Third-party code (FreeType, HarfBuzz, FriBidi, cJSON, stb) is compiled once per target into
@@ -34,10 +36,22 @@ case "$TARGET" in
     TFLAGS="-DSB_WEBOS=1 -D_FILE_OFFSET_BITS=64 -idirafter $SDK/usr/include"   # after the compiler's own libc headers: the SDK's old glibc headers must not mix with them
     LIBS="$SDK/usr/lib/libSDL2.so $SDK/usr/lib/libGLESv2.so $SDK/usr/lib/libz.so -ldl -lpthread -lm"
     PLAT=webos ;;
+  atv-arm64|atv-armv7)   # Android TV: the NDK's clang, SDL2 and curl from tools/androidtv/build-deps.sh, API 21 and up
+    case "$TARGET" in atv-arm64) ABI=arm64-v8a; TRIPLE=aarch64-linux-android21;; *) ABI=armeabi-v7a; TRIPLE=armv7a-linux-androideabi21;; esac
+    D="$ROOT/build/atv-$ABI/deps"; B="$ROOT/build/atv-$ABI"; [ "${IPTV:-0}" = 1 ] && { B="$B-iptv"; [ -d "$B/tp" ] || { [ -f "$ROOT/build/atv-$ABI/tp/libtp.a" ] && mkdir -p "$B" && cp -R "$ROOT/build/atv-$ABI/tp" "$B/tp"; } || true; }; mkdir -p "$B/tp" "$B/obj"
+    ASDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"; NDK="${NDK:-$(ls -d "$ASDK"/ndk/* 2>/dev/null | tail -1)}"; NBIN="$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+    [ -x "$NBIN/clang" ] || { echo "no Android NDK at '$NDK' (set NDK= or ANDROID_HOME=)"; exit 1; }
+    CC="$NBIN/clang --target=$TRIPLE -fPIC"; CXX="$NBIN/clang++ --target=$TRIPLE -fPIC"; AR="$NBIN/llvm-ar"; WEBPCC="$CC"
+    [ -f "$D/lib/libSDL2.so" ] || { echo "no $D/lib/libSDL2.so: run tools/androidtv/build-deps.sh $ABI first"; exit 1; }
+    TFLAGS="-DSB_ANDROIDTV=1 -DSTBI_NEON -D_FILE_OFFSET_BITS=64 -I$D/include -include $ROOT/src/platform/androidtv/compat.h"
+    APPID="${APPID:-io.github.abdelrahman7gab.iptvorigin}"   # (androidtv/app/build.gradle's applicationId)
+    LIBS="-L$D/lib -lSDL2 -lGLESv2 -lEGL -llog -landroid -lz -lm -ldl -static-libstdc++"
+    PLAT=androidtv ;;
   *) echo "unknown target $TARGET"; exit 1;;
 esac
 OPT="-O2 -fno-strict-aliasing -ffunction-sections -fdata-sections"
 if [ -n "${SB_FP:-}" ]; then OPT="$OPT -fno-omit-frame-pointer -marm"; fi  # SB_FP=1: frame pointers for the profiler
+if [ -n "${ABI:-}" ]; then OPT="$OPT -gline-tables-only"; fi  # Android TV: line tables in the kept debug copy (libmain.dbg.so); the APK's library is stripped
 if [ -n "${SB_ASAN:-}" ]; then OPT="-O1 -g -fsanitize=address -fno-omit-frame-pointer"; B="$B-asan"; mkdir -p "$B/tp" "$B/obj"; fi  # SB_ASAN=1 tools/build.sh mac: a sanitizer build in build/mac-asan
 APPID="${APPID:-$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$ROOT/pkg/appinfo.json")}"
 TFLAGS="$TFLAGS -DSB_IPTV=1 -DSB_IPTVONLY=1"   # IPTV Origin: the on-TV IPTV addon is the only source
@@ -146,7 +160,14 @@ for f in "$ROOT"/src/core/*.c "$ROOT"/src/ui/*.c "$ROOT"/src/screens/*.c "$ROOT"
   fi
   OBJS+=("$o")
 done
-if [ "$TARGET" = mac ]; then
+if [ -n "${ABI:-}" ]; then   # Android TV: the shared library SDL's activity loads (symbols kept in libmain.dbg.so for crash addresses)
+  $CXX $OPT -shared -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-soname,libmain.so -o "$B/libmain.dbg.so" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS
+  "$NBIN/llvm-nm" -D -u --format=just-symbols "$B/libmain.dbg.so" | grep -q "^plat_\|^video_" && { echo "missing platform calls:"; "$NBIN/llvm-nm" -D -u --format=just-symbols "$B/libmain.dbg.so" | grep "^plat_\|^video_"; exit 1; }
+  python3 -I -c 'import hashlib,sys; p=sys.argv[1]; d=bytearray(open(p,"rb").read()); i=d.find(b"SBBUILDID:"+b"."*32)
+if i>=0: d[i+10:i+42]=hashlib.sha256(bytes(d)).hexdigest()[:32].encode(); open(p,"wb").write(d)' "$B/libmain.dbg.so"   # the build's id, as the TV's (tools/elfstrip.py)
+  "$NBIN/llvm-strip" --strip-all -o "$B/libmain.so" "$B/libmain.dbg.so"
+  ls -l "$B/libmain.so" | awk '{printf "%s  %.1f MB\n", $NF, $5/1048576}'; exit 0
+elif [ "$TARGET" = mac ]; then
   $CXX $OPT -o "$B/aiostreams" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS
 else
   $CXX $OPT -Wl,--gc-sections -Wl,-T,"$ROOT/tools/webos-relocs.ld" -o "$B/aiostreams.dbg" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS   # symbols kept: crash addresses resolve against it

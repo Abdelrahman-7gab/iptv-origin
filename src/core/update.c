@@ -23,21 +23,42 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#if SB_IPTVONLY
-#define SB_PKG_TAIL "_arm.ipk" /* IPTV Origin: one package, its own app id */
-#elif SB_IPTV
-#define SB_PKG_TAIL "-iptv_arm.ipk" /* the IPTV build's package: <appid>_<x.y.z>-iptv_arm.ipk, beside the plain one in the same release */
+/* each build looks for its own file in a release: <prefix><x.y.z><tail> (tools/release-all.sh names them) */
+#if SB_IPTVONLY /* IPTV Origin: one build per platform */
+#if defined(SB_ANDROIDTV)
+#define SB_PKG_PREFIX "iptv-origin-androidtv_"
+#define SB_PKG_TAIL ".apk"
+#elif defined(SB_TIZEN)
+#define SB_PKG_PREFIX "iptv-origin-tizen_"
+#define SB_PKG_TAIL ".wgt"
 #else
 #define SB_PKG_TAIL "_arm.ipk"
-#define SB_PKG_OTHER "-iptv_arm.ipk"
+#endif
+#elif defined(SB_ANDROIDTV)
+#if SB_IPTV
+#define SB_PKG_PREFIX "aiostreams-bundled-iptv-androidtv_" /* Android TV, the Bundled IPTV build */
+#else
+#define SB_PKG_PREFIX "aiostreams-androidtv_"
+#endif
+#define SB_PKG_TAIL ".apk"
+#elif SB_IPTV
+#define SB_PKG_TAIL "-iptv_arm.ipk"
+#define SB_PKG_TAIL_END 1
+#else
+#define SB_PKG_TAIL "_arm.ipk"
+#define SB_PKG_OTHER "iptv"
 #endif
 #ifndef SB_APP_ID
 #define SB_APP_ID "io.github.abdelrahman7gab.iptvorigin"
 #endif
+#ifndef SB_PKG_PREFIX
+#define SB_PKG_PREFIX SB_APP_ID "_"
+#endif
 
-/* this fork's own GitHub releases (same format as stremio-origin's: <appid>_<x.y.z>_arm.ipk assets with a sha256 digest);
+/* this fork's own GitHub releases (same format as stremio-origin's: <appid>_<x.y.z>_arm.ipk assets with a sha256 digest),
+   asked by the repository's number (Abdelrahman-7gab/iptv-origin): the address stays right through any rename;
    no manifest fallback (stremio-origin's Homebrew listing is not ours): SB_UPD_MAN can still name one for development */
-#define UPD_GH "https://api.github.com/repos/Abdelrahman-7gab/iptv-origin/releases?per_page=8"
+#define UPD_GH "https://api.github.com/repositories/1493702528/releases?per_page=8"
 typedef struct { char ver[24], url[512], sha[72]; char notes[5][256]; int nnotes; } Rel;
 static struct {
   char cur[24], appinfo[1200]; int read; Rel avail; int has, state; char msg[240]; unsigned serial;
@@ -147,11 +168,18 @@ static void on_manifest(int st, const unsigned char *body, size_t len, void *ud)
   cJSON_Delete(m);
   done(ok ? &r : NULL, manual);
 }
+static int tail_ok(const char *rest) { /* what follows the version: this build's own tail */
+#ifdef SB_PKG_TAIL_END
+  size_t rl = strlen(rest), tl = strlen(SB_PKG_TAIL); return rest[0] == '-' && rl >= tl && !strcmp(rest + rl - tl, SB_PKG_TAIL);
+#else
+  return !strcmp(rest, SB_PKG_TAIL);
+#endif
+}
 static int is_hex64(const char *s) { for (int i = 0; i < 64; i++) if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0; return !s[64]; }
 static void on_releases(int st, const unsigned char *body, size_t len, void *ud) {
   (void)len; int manual = (int)(size_t)ud; Rel best; int has = 0; memset(&best, 0, sizeof best); lastSt = st;
   cJSON *list = st == 200 ? cJSON_Parse((const char *)body) : NULL, *r, *a;
-  const char *pre = SB_APP_ID "_"; size_t pl = strlen(pre);
+  const char *pre = SB_PKG_PREFIX; size_t pl = strlen(pre);
   cJSON *arr = cJSON_IsArray(list) ? list : NULL; reached = arr != NULL;
   cJSON_ArrayForEach(r, arr) {
     if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(r, "draft")) || cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(r, "prerelease"))) continue;
@@ -159,7 +187,7 @@ static void on_releases(int st, const unsigned char *body, size_t len, void *ud)
       cJSON *nm = cJSON_GetObjectItemCaseSensitive(a, "name"), *dg = cJSON_GetObjectItemCaseSensitive(a, "digest"), *du = cJSON_GetObjectItemCaseSensitive(a, "browser_download_url");
       if (!cJSON_IsString(nm) || !cJSON_IsString(dg) || !cJSON_IsString(du)) continue;
       const char *n = nm->valuestring; int x, y, z, used = 0;
-      if (strncmp(n, pre, pl) || sscanf(n + pl, "%d.%d.%d%n", &x, &y, &z, &used) != 3 || strcmp(n + pl + used, SB_PKG_TAIL)) continue; /* ^<appid>_(\d+\.\d+\.\d+)_arm\.ipk$ (the IPTV build: -iptv_arm.ipk, each build only its own) */
+      if (strncmp(n, pre, pl) || sscanf(n + pl, "%d.%d.%d%n", &x, &y, &z, &used) != 3 || !tail_ok(n + pl + used)) continue; /* ^<appid>_(\d+\.\d+\.\d+)_arm\.ipk$ (the IPTV build: -iptv_arm.ipk, each build only its own) */
       { const char *q = n + pl; for (int i = 0; i < used; i++) if (!((q[i] >= '0' && q[i] <= '9') || q[i] == '.')) used = -1; if (used < 0) continue; }
       if (strncmp(dg->valuestring, "sha256:", 7) || !is_hex64(dg->valuestring + 7)) continue;
       char ver[24]; snprintf(ver, sizeof ver, "%.*s", used, n + pl);

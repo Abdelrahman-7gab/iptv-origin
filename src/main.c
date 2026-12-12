@@ -5,12 +5,22 @@
    core/, ui/ and screens/. */
 #include <SDL2/SDL.h>
 #include <stdio.h>
+#ifdef SB_ANDROIDTV
+#include <dlfcn.h>
+#endif
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <locale.h>
 #include <unistd.h>
 #include <signal.h>
+/* a start that gives up (no window, no GPU programs, no fonts): said in the log, and a moment for the log to reach the
+   start's own file before Android closes the app (Android TV: shown at the next open) */
+#ifdef SB_ANDROIDTV
+#define START_FAIL(why) do { fprintf(stderr, "[start] gave up: %s\n", why); usleep(400000); return 1; } while (0)
+#else
+#define START_FAIL(why) return 1
+#endif
 #ifdef SB_MAC
 #include <execinfo.h>
 static void on_alarm(int sig) { (void)sig; void *fr[48]; int n = backtrace(fr, 48); backtrace_symbols_fd(fr, n, 2); _exit(3); }
@@ -18,6 +28,12 @@ static volatile int profN; /* the profiler is the TV's */
 #else
 #include <ucontext.h>
 #include <time.h>
+#if defined(__aarch64__) /* Android TV's 64-bit boxes: the same registers under their arm64 names */
+#define arm_pc pc
+#define arm_lr regs[30]
+#define arm_fp regs[29]
+#define arm_sp sp
+#endif
 /* a crash on the TV: the fault address, the program counter and the link register plus where the binary is
    mapped, enough to resolve the place from the unstripped build (build/webos/aiostreams.dbg) */
 /* SB_PROF=1: a sampling profiler (SIGPROF every 2 ms records the program counter; the frame log prints the
@@ -63,8 +79,17 @@ static void prof_start(void) {
 static void on_crash(int sig, siginfo_t *si, void *uc) {
   ucontext_t *u = uc; char b[512]; int n = snprintf(b, sizeof b, "[crash] signal %d addr %p pc %p lr %p sp %p\n", sig, si ? si->si_addr : NULL, (void *)u->uc_mcontext.arm_pc, (void *)u->uc_mcontext.arm_lr, (void *)u->uc_mcontext.arm_sp);
   if (write(2, b, n) < 0) {}
+#ifdef SB_ANDROIDTV
+  FILE *m = fopen("/proc/self/maps", "r"); if (m) { char l[300]; while (fgets(l, sizeof l, m)) if (strstr(l, "r-xp") && strstr(l, ".so") && strstr(l, "aiostreams")) fputs(l, stderr); fclose(m); } /* (the app's code only: where each library sits, for the pc above) */
+  if (write(2, b, n) < 0) {} /* (again, last: the line a photo of the report's end shows) */
+#else
   FILE *m = fopen("/proc/self/maps", "r"); if (m) { char l[300]; while (fgets(l, sizeof l, m)) if (strstr(l, "aiostreams")) fputs(l, stderr); fclose(m); }
-  fflush(stderr); _exit(4);
+#endif
+  fflush(stderr);
+#ifdef SB_ANDROIDTV
+  { extern void atv_crash_drain(void); atv_crash_drain(); } /* (the start's own log keeps these lines: the next open shows them) */
+#endif
+  _exit(4);
 }
 #endif
 #include "core/castlink.h"
@@ -207,6 +232,11 @@ static void mem_guard(void) {
         { extern void sp_mem_level(int); sp_mem_level(lvl); } /* the seek previews' decoders rest while the TV is nearly out */
         if (lvl != gLvl) { fprintf(stderr, "[mem] guard %d -> %d: app %d MB, TV free %d MB of %d%s\n", gLvl, lvl, rss, fr, tot, film ? " (a film plays)" : ""); gLvl = lvl; } } }
 }
+#ifdef SB_ANDROIDTV
+int atvSafeStart; /* the last start died in its first seconds: this one skips what it can (platform/androidtv uses it too) */
+static char atvStartMark[1100], atvStartMarkJ[1100]; /* J: Java's own mark of a start under way (MainActivity), cleared with ours */
+static GfxTarget atvLow; /* the 1280x720 picture the frame is drawn into (main) */
+#endif
 static int SDLCALL bg_watch(void *ud, SDL_Event *e) { (void)ud; if (e->type == SDL_APP_WILLENTERBACKGROUND || e->type == SDL_APP_DIDENTERBACKGROUND) applog_heartbeat(0);
 #if defined(SB_PHONE) || defined(SB_ANDROIDTV)
   /* a phone (and an Android TV: Home, another app, the box asleep) says when it goes behind and comes back ([life], as webOS does): a session the system ends later, out of
@@ -228,13 +258,17 @@ int main(int argc, char **argv) {
   if (getenv("SB_ALARM")) { signal(SIGALRM, on_alarm); alarm(atoi(getenv("SB_ALARM"))); }
 #else
   if (getenv("SB_PROF")) prof_start();
-  { struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_crash; sa.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL); sigaction(SIGILL, &sa, NULL); sigaction(SIGABRT, &sa, NULL); sigaction(SIGFPE, &sa, NULL); }
+  { struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_crash; sa.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL); sigaction(SIGILL, &sa, NULL); sigaction(SIGABRT, &sa, NULL); sigaction(SIGFPE, &sa, NULL);
+#ifdef SB_ANDROIDTV
+    sigaction(SIGSYS, &sa, NULL); /* (Android 8 brought a filter of system calls: a refused one ends the app with SIGSYS) */
+#endif
+  }
 #endif /* development: a stuck run stops itself (under a debugger: with a backtrace) */
   plat_pre_init(APP_ID);
 #ifdef SB_MAC
   if (!getenv("SB_SHOW")) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1"); /* the preview takes no Dock icon and no focus */
 #endif
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); START_FAIL("SDL_Init"); }
 #ifdef SB_MAC
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -246,6 +280,14 @@ int main(int argc, char **argv) {
   store_init(plat_data_dir()); /* before the window: the drawing size is a setting */
   { extern void aio_store_load(void); aio_store_load(); } /* the AIOStreams session (core/aioaddon.c): before the account's person enters */
   if (getenv("AIO_MOCK") && getenv("AIO_MOCK_SIGNIN") && !sb_signed_in()) { extern void aio_mock_sign_in(void); aio_mock_sign_in(); } /* development: signed in to the mock server (tools/mock.json) */
+#ifdef SB_ANDROIDTV
+  { /* a start that dies in its first seconds (a TV whose driver refuses something new) leaves this mark behind: the next
+       start then skips what the start added lately (the GPU's measures, Android's own picture decoder) and says so */
+    snprintf(atvStartMark, sizeof atvStartMark, "%s/starting", plat_data_dir()); snprintf(atvStartMarkJ, sizeof atvStartMarkJ, "%s/starting.java", plat_data_dir()); FILE *f = fopen(atvStartMark, "r"); atvSafeStart = f != NULL; if (f) fclose(f);
+    if (atvSafeStart) fprintf(stderr, "[start] the last start did not get through its first seconds: a safe start (no GPU measure of picture uploads, the app's own picture decoder)\n");
+    f = fopen(atvStartMark, "w"); if (f) { fputs("1\n", f); fclose(f); } }
+  fprintf(stderr, "[start] stage: the window\n");
+#endif
   if (getenv("SB_SP_SELFTEST")) { extern int sp_selftest(void); exit(sp_selftest() ? 0 : 3); } /* development: the seek previews' file rules (core/seekprev.c) */
   { extern void profiles_account_enter(const char *); extern const char *sb_user_id(void); sb_profiles_init(); { extern void p2p_server_init(void); p2p_server_init(); } profiles_account_enter(sb_user_id());
     { const char *pa = getenv("SB_PROF_ADD"); extern int profiles_add(const char *, unsigned, int, char *, size_t); char pid[12]; if (pa && *pa && sb_user_id() && profiles_add(pa, 0x7f3a9c21u, 3, pid, sizeof pid)) fprintf(stderr, "[profiles] development: a profile added (%s)\n", pid); } } /* (SB_PROF_ADD=Name: a test profile, for the account carrier's test) */ /* the person last in use (with one profile: nothing at all) */
@@ -276,20 +318,58 @@ int main(int argc, char **argv) {
 #ifdef SB_MAC
   if (win && getenv("SB_SHOW")) { SDL_ShowWindow(win); SDL_RaiseWindow(win); } /* (started from a terminal it could stay behind, a Dock icon with no window in view) */
 #endif
-  if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
-  if (!ctx) { fprintf(stderr, "context: %s\n", SDL_GetError()); return 1; }
+  if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); START_FAIL("no window"); }
+#ifdef SB_ANDROIDTV
+  SDL_GetWindowSize(win, &w, &h); /* (the surface Java fixed, 1280x720 or 1920x1080: the pointer maps by it) */
+#endif
+  if (!ctx) { fprintf(stderr, "context: %s\n", SDL_GetError()); START_FAIL("no GL context"); }
 #ifdef SB_MAC
   SDL_GL_SetSwapInterval(0); /* the Mac swap blocks for ever on an occluded window with vsync; the loop paces itself */
 #else
+#ifdef SB_ANDROIDTV
+  vsyncOn = getenv("SB_VSYNC") ? atoi(getenv("SB_VSYNC")) : 1; /* Android TV: the display's own vsync. The compositor shows a frame only at a refresh; paced by our
+     own timer, frames drifted against it (a 59.94 Hz panel never lines up with 16.7 ms): some refreshes took two (one never
+     shown), some none (one shown twice), a steady hitch in motion while the frame counter read 60 */
+#else
   vsyncOn = getenv("SB_VSYNC") ? atoi(getenv("SB_VSYNC")) : 0;
-  SDL_GL_SetSwapInterval(vsyncOn); /* measured on the TV: with vsync the driver blocks a whole extra frame at the first GL call; the loop paces itself instead */
+#endif
+  SDL_GL_SetSwapInterval(vsyncOn); /* measured on the LG TV: with vsync the driver blocks a whole extra frame at the first GL call; the loop paces itself instead */
   pace_init();
 #endif
   plat_post_window(win);
   SDL_StopTextInput();
   int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
   fprintf(stderr, "[start] %s window %dx%d drawable %dx%d\n", plat_device_name(), w, h, dw, dh);
-  crashrep_stage("gpu"); if (!gfx_init(dw, dh)) return 1;
+#ifdef SB_ANDROIDTV
+  fprintf(stderr, "[start] stage: the GPU programs\n");
+#endif
+  crashrep_stage("gpu"); if (!gfx_init(dw, dh)) START_FAIL("the GPU programs (gfx_init)");
+#ifdef SB_ANDROIDTV
+  { int fullW0 = dw, fullH0 = dh;
+    /* the size is Java's (MainActivity.drawLines, before the surface exists): 720 only on a really cheap box (2 cores
+       or fewer, about 512 MB), its surface fixed at 1280x720 and the TV's display hardware scaling it; 1080 everywhere
+       else. SB_RES=720 (development) on a 1080 surface draws at 720 into a picture of its own, copied scaled */
+    const char *r = getenv("SB_RES"), *gr = (const char *)glGetString(GL_RENDERER); int want = 0; const char *why;
+    if (dh <= 720) { want = 1; why = "a really cheap box (Java fixed a 720 surface)"; }
+    else if (r && !strcmp(r, "720")) { want = 1; why = "SB_RES"; }
+    else why = r ? "SB_RES" : dh >= 2160 ? "4K: a 4K screen and a strong box whose GPU measured fast" : "full size: every box but the really cheap ones";
+    if (getenv("SB_UI4K_TEST") && dh == 1080) { /* (Java asks once on a strong box on a 4K screen: can this GPU draw the pages at 4K?
+         one full-screen blended layer at 3840x2160, warmed up: 2 ms or less (a Shield-class GPU; a Mali-G52 reads ~5) and
+         the next start draws at 4K) */
+      fprintf(stderr, "[start] stage: the GPU measured at 4K\n"); double l4 = gfx_layer_ms(3840, 2160); char kp[1100]; snprintf(kp, sizeof kp, "%s/ui4k", plat_data_dir());
+      FILE *f = fopen(kp, "w"); if (f) { fprintf(f, "%d\n", l4 > 0 && l4 <= 2.0 ? 2160 : 1080); fclose(f); }
+      fprintf(stderr, "[perf] GPU at 4K: %.2f ms a full-screen layer -> %s\n", l4, l4 > 0 && l4 <= 2.0 ? "the pages at 4K from the next start" : "the pages stay at 1080"); }
+    if (want && dh > 720 && gfx_target_create(&atvLow, 1280, 720)) { gfx_set_screen_fbo(atvLow.fbo); gfx_resize(1280, 720); dw = 1280; dh = 720; }
+    fprintf(stderr, "[perf] GPU %s -> drawing at %dx%d into a %dx%d surface%s (%s)\n", gr ? gr : "?", dw, dh, fullW0, fullH0,
+      atvLow.fbo ? ", scaled by the GPU" : dh <= 720 ? ", the TV's display hardware scales it" : "", why);
+    /* a frame the same as the last one is not drawn again: still on the screen (a page at rest, the background trailer
+       under a still page), the GPU does nothing and the box's memory and CPU are the video's. SB_STILL=0: every frame drawn */
+    gfx_still(!getenv("SB_STILL") || atoi(getenv("SB_STILL")));
+    { /* pictures to the GPU: about 3 ms of this box's own rate each frame (the LG TV's measured 320 KB was a guess here) */
+      double kbms = atvSafeStart ? 0 : gfx_upload_kb_ms(); long bud = kbms > 0 ? (long)(kbms * 3 * 1024) : 0;
+      if (bud) { if (bud < 192L * 1024) bud = 192L * 1024; if (bud > 3L * 1024 * 1024) bud = 3L * 1024 * 1024; extern void img_set_upload_budget(long); img_set_upload_budget(bud); }
+      fprintf(stderr, "[perf] pictures to the GPU at %.0f KB/ms -> %ld KB a frame\n", kbms, bud ? bud / 1024 : 320); } }
+#endif
   video_set_surface(dw, dh); /* the TV reads the video plane's rectangle in the drawable's pixels (720p light: 1280x720) */
 #ifdef SB_MAC
   if (SDL_GetWindowFlags(win) & SDL_WINDOW_HIDDEN) { /* a hidden window has no screen to draw to: draw into a picture the size the window would have */
@@ -304,9 +384,18 @@ int main(int argc, char **argv) {
   cache_prune_start(400);
 #endif
   snprintf(p, sizeof p, "%s/cache", store_data_dir()); img_init(p); img_set_draw_scale(gfx_scale());
+#ifdef SB_ANDROIDTV
+  if (memMb > 0 && memMb < 1500) { gfx_low_memory(); { extern void atlas_low_memory(void); atlas_low_memory(); } } /* (fewer text pages and a smaller pool of spare textures: Google's TV memory guidance) */
+#endif
   if (memMb > 0) img_set_budget_mb(memMb < 1200 ? 40 : memMb < 3000 ? 128 : 192); /* pictures under the RAM the TV has (the shared atlas, backdrop and text add ~20 MB) */
+#ifdef SB_ANDROIDTV
+  if (gfx_scale() >= 1.5f) { extern void img_allow_hidpi(int on); img_allow_hidpi(1); img_set_draw_scale(gfx_scale()); img_set_budget_mb(memMb < 3000 ? 192 : 256); { extern void atlas_hidpi(void); atlas_hidpi(); } } /* (pages at 4K: pictures decoded and fetched at the size drawn, four times the pixels, a larger budget on these 3 GB+ boxes) */
+#endif
   i18n_init(plat_asset_dir(), getenv("SB_LANG") ? getenv("SB_LANG") : store_get("uiLang", "auto")); /* SB_LANG=ar: development */
-  crashrep_stage("fonts"); if (!text_init(plat_asset_dir(), gfx_scale())) return 1;
+  #ifdef SB_ANDROIDTV
+  fprintf(stderr, "[start] stage: the fonts (%s/fonts)\n", plat_asset_dir());
+#endif
+  crashrep_stage("fonts"); if (!text_init(plat_asset_dir(), gfx_scale())) START_FAIL("the fonts (text_init)");
   if (getenv("SB_WHOS_FIT")) { extern int whos_fit_check(const char *assetDir); int bad = whos_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the words of the profiles pages in every language) */
   if (getenv("SB_CRASHCARD_FIT")) { extern int crashcard_fit_check(const char *assetDir); int bad = crashcard_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the crash card's words in every language) */
   if (getenv("SB_STUDIO_FIT")) { extern int studio_fit_check(const char *assetDir); int bad = studio_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the Appearance studio's words in every language against their boxes) */
@@ -331,10 +420,28 @@ int main(int argc, char **argv) {
   SDL_AddEventWatch(bg_watch, NULL); /* (going behind: the watchdog told at once, before a system that stops the loop does) */
   while (!app_quitting()) {
     SDL_Event e; Uint32 tEv0 = SDL_GetTicks();
+#ifdef SB_ANDROIDTV
+    static int glCheck; extern void atv_call_int(const char *name, int v);
+    if (glCheck) { glCheck = 0; if (!gfx_context_ok()) { fprintf(stderr, "[life] back in front: the GPU state was lost while away (this box drops it): the app starts again\n"); store_writes_wait(); store_flush(); fprintf(stderr, "[exit] restarting for the lost GPU state\n"); SDL_Delay(60); /* (an orderly end: never a kill report; the log's thread given time to write it before the process ends) */ if (atvStartMark[0]) { remove(atvStartMark); remove(atvStartMarkJ); } atv_call_int("restartApp", 0); } }
+#endif
     while (SDL_PollEvent(&e)) {
+#ifdef SB_ANDROIDTV
+      if (e.type == SDL_WINDOWEVENT || (e.type >= SDL_APP_TERMINATING && e.type <= SDL_APP_DIDENTERFOREGROUND) || e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) gfx_still_reset(); /* (the surface may have lost its frame: the next is drawn) */
+      if (e.type == SDL_APP_DIDENTERFOREGROUND || e.type == SDL_RENDER_DEVICE_RESET) glCheck = 1;
+      if (e.type == SDL_APP_WILLENTERBACKGROUND) { store_writes_wait(); store_flush(); } /* (queued writes first: an older snapshot never lands after this one, and nothing is left queued) */ /* (written at once: a TV may end an app it no longer shows, and the process now ends with the app's screen) */
+      if ((e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) && atvStartMark[0]) { remove(atvStartMark); remove(atvStartMarkJ); } /* (left on purpose: not a start that died) */ /* (the GPU state is looked at once the events are read) */
+#endif
       if (getenv("SB_EVLOG") || frame < 120) if (e.type == SDL_QUIT || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_WINDOWEVENT) fprintf(stderr, "[ev] type=%d%s sc=%d sym=%d win=%d\n", e.type, e.type == SDL_QUIT ? " QUIT" : "", e.type == SDL_KEYDOWN || e.type == SDL_KEYUP ? e.key.keysym.scancode : 0, e.type == SDL_KEYDOWN || e.type == SDL_KEYUP ? e.key.keysym.sym : 0, e.type == SDL_WINDOWEVENT ? e.window.event : 0);
       if (e.type == SDL_QUIT) { fprintf(stderr, "[exit] SDL_QUIT\n"); app_quit(); }
       else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) { int k = plat_map_key(&e.key);
+#ifdef SB_ANDROIDTV
+        /* a held arrow: its repeats at most every 80 ms across, 112 ms up and down, and one a frame; a slow box no longer
+           queues them faster than it draws (the focus ran on after the key was let go) */
+        if (e.type == SDL_KEYDOWN && e.key.repeat && (k == K_LEFT || k == K_RIGHT || k == K_UP || k == K_DOWN)) {
+          static Uint32 lastAt; static unsigned lastFrame; Uint32 now = SDL_GetTicks(), gap = (k == K_UP || k == K_DOWN) ? 112 : 80;
+          if (now - lastAt < gap || lastFrame == (unsigned)frame) continue;
+          lastAt = now; lastFrame = (unsigned)frame; }
+#endif
         if (k == K_BACK && e.key.keysym.sym == SDLK_ESCAPE && e.type == SDL_KEYDOWN && SCR == SCR_LOGIN) app_quit();
         if (!k && e.type == SDL_KEYDOWN && SDL_IsTextInputActive() && (e.key.keysym.sym == SDLK_BACKSPACE || e.key.keysym.sym == SDLK_DELETE || e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE)) { app_text("\b"); continue; } /* (#113: the TV's on-screen keyboard's delete, typing: a character off, as the remote's Back does) */
         if (k) app_key(k, e.type == SDL_KEYDOWN, e.key.repeat);
@@ -349,7 +456,11 @@ int main(int argc, char **argv) {
       else if (e.type == SDL_MOUSEMOTION) { if (e.motion.x || e.motion.y) app_pointer_move(e.motion.x * SB_W / w, e.motion.y * SB_H / h); }
       else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { if (e.button.button == SDL_BUTTON_LEFT) app_pointer_button(e.type == SDL_MOUSEBUTTONDOWN, e.button.x * SB_W / w, e.button.y * SB_H / h); }
       else if (e.type == SDL_MOUSEWHEEL) app_pointer_wheel((float)e.wheel.x, (float)e.wheel.y);
-      else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { SDL_GL_GetDrawableSize(win, &dw, &dh); gfx_resize(dw, dh); }
+      else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+#ifdef SB_ANDROIDTV
+        if (atvLow.fbo) continue; /* the 1280x720 picture keeps its size; only the copy follows the screen */
+#endif
+        SDL_GL_GetDrawableSize(win, &dw, &dh); gfx_resize(dw, dh); }
     }
     Uint32 now = SDL_GetTicks(); float dt = (now - last) / 1000.0f, dtReal = dt; last = now; /* (dtReal: behind another app, the time as it went: #69) */
     { float pp = (float)pace_period() / 1000.0f; if (pp <= 0) pp = 1 / 60.0f; /* motion on the 60 Hz clock: an on-time frame is one period (no millisecond jitter); a slow one moves it 3 periods at most (no jump) */
@@ -417,18 +528,39 @@ int main(int argc, char **argv) {
     if (getenv("SB_STATS")) { char fs[96]; snprintf(fs, sizeof fs, "%d fps  %d calls  %d quads  %d MB", fps, gfx_draw_calls(), gfx_quads(), img_used_mb()); text_draw(fs, 1870, 1030, 22, 500, WHITE_A(120), 0, 0, ALIGN_RIGHT); }
     gfx_end();
     Uint32 tC = SDL_GetTicks(); accEnd += tC - tB;
+#ifdef SB_ANDROIDTV
+    { /* a film on a box with little memory (under 2.3 GB): the pages' pictures, unseen under it for two seconds, are let
+         go down to 8 MB, and the kept spare textures freed, so the decoder and the player's buffer have the room; they
+         come back from their small copies when the film closes */
+      static int small = -1; static int was; if (small < 0) { int mb = plat_mem_total_mb(); small = mb > 0 && mb < 2300; }
+      int film = small && player_open() && (player_live() || player_art_full()); /* (from the moment the loading picture covers the page: before the decoder takes its memory, and nothing under it shows) */
+      if (film) { img_release_unused(8); gfx_pool_clear(); } else img_release_unused(0);
+      if (film != was) { fprintf(stderr, "[mem] %s\n", film ? "a film: the pages' pictures let go (a small box)" : "the film closed: pictures as before"); was = film;
+        if (film) { int (*mo)(int, int) = (int (*)(int, int))dlsym(RTLD_DEFAULT, "mallopt"); if (mo) mo(-101 /* M_PURGE */, 0); } } } /* (the freed native memory handed back to the system: Android 9 and up, a no-op before) */
+#else
     img_release_unused(0);
+#endif
     Uint32 tCpu1 = SDL_GetTicks(); accPump += tCpu1 - tC;
     static int glFinishDev = -1; if (glFinishDev < 0) glFinishDev = getenv("SB_GLFINISH") != NULL; /* development: the GPU's own time shows as "gpu" */
     Uint64 tG0 = SDL_GetPerformanceCounter(); if (glFinishDev) glFinish(); Uint64 tG1 = SDL_GetPerformanceCounter();
-    SDL_GL_SwapWindow(win); Uint32 tSwap = SDL_GetTicks();
+    int stillFrame = 0;
+#ifdef SB_ANDROIDTV
+    stillFrame = gfx_still_skipped(); /* the last frame again: the screen keeps it, nothing to copy or swap */
+    if (atvLow.fbo && !stillFrame) { int sw, sh; SDL_GL_GetDrawableSize(win, &sw, &sh); gfx_upscale(atvLow.tex, sw, sh); }
+#endif
+    if (!stillFrame) SDL_GL_SwapWindow(win);
+    Uint32 tSwap = SDL_GetTicks();
     { /* the rate the screen really takes frames at: a webOS 4 TV takes 48 a second, not its panel's 60 (paced at 60, a
          fifth of the frames were never shown and all motion ran at four fifths of its speed). Measured once, at the first
          quiet moment (nothing pressed for 3 s, after the start): 60 frames with the driver waiting for the screen, their
          median; then the loop paces itself again, at that rate */
 #ifndef SB_MAC
       extern int app_pace_again_asked(void); static int hzState = -1, hzTries; static Uint64 hzLast; static float hzIv[60]; static int hzN; static Uint32 hzNext;
+#ifdef SB_ANDROIDTV
+      if (hzState < 0) hzState = getenv("SB_HZ") || getenv("SB_PACE") ? 3 : plat_display_hz() > 0 ? 4 : !vsyncOn ? 0 : 3; /* (with vsync too: the display's rate sets the motion's step) */
+#else
       if (hzState < 0) hzState = !vsyncOn && !getenv("SB_HZ") && !getenv("SB_PACE") ? (plat_display_hz() > 0 ? 4 : 0) : 3;
+#endif
       /* a platform that knows the rate it composes at (Android TV: the display mode, the video's own while one plays
          with its rate matched) is paced by it, read again every 2 s while no film is open, never timed: a busy box or an
          emulator timed 20 ms frames on a 60 Hz display and ran the app at 50. Only 48, 50 or 60, as timing finds them
@@ -467,9 +599,27 @@ int main(int argc, char **argv) {
 #ifdef SB_MAC
     if (stress_on()) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else SDL_Delay(16); /* a stress run on the Mac checks the run itself (its numbers are not the TV's) */
 #else
+#ifdef SB_ANDROIDTV
+    { int pm = profN; if (!vsyncOn || stillFrame) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else pace_observe(); if (profSlow) profN = pm; } /* the wait is not the frame's */
+#else
     { int pm = profN; if (!vsyncOn) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else pace_observe(); if (profSlow) profN = pm; } /* the wait is not the frame's */
 #endif
-    frames++; frame++; if (frame == 10) crashrep_stage(NULL); /* (up: no start to report) */ if (frame == 1 || frame == 10 || frame % 300 == 0) { { int q, w; img_queue_stats(&q, &w); fprintf(stderr, "[frame] pictures: %d queued, %d to upload\n", q, w); } fprintf(stderr, "[frame] %d drawn, %d fps, %d MB of pictures, cpu %.1f ms (pumps %.1f tick %.1f draw %.1f flush %.1f evict %.1f), swap %.1f ms, %d calls %d quads\n", frame, fps, img_used_mb(), accN ? accCpu / accN : 0, accN ? accPre / accN : 0, accN ? accTick / accN : 0, accN ? accDraw / accN : 0, accN ? accEnd / accN : 0, accN ? accPump / accN : 0, accN ? accSwap / accN : 0, gfx_draw_calls(), gfx_quads()); { char pr[256]; pace_report(pr, sizeof pr); fprintf(stderr, "[frame] %s\n", pr); } if (getenv("SB_MIDLOG")) { extern int gfx_mid_switches(void); fprintf(stderr, "[mid] %d mid-frame target switches since the last line\n", gfx_mid_switches()); } if (getenv("SB_FILL")) { char fr[300]; gfx_fill_report(fr, sizeof fr); fprintf(stderr, "[fill] %s %s\n", stress_screen(), fr); } { double lm, wm; int r, sh, lk; text_stats(&lm, &wm, &r, &sh, &lk); fprintf(stderr, "[frame] gl flushes %.1f ms per frame; text: lines %.1f ms, widths %.1f ms, %d rasterised, %d shaped, %d lookups (per frame over %d)\n", accN ? gfx_flush_ms(1) / accN : 0, accN ? lm / accN : 0, accN ? wm / accN : 0, r, sh, lk, accN); } accCpu = accSwap = accPre = accTick = accDraw = accEnd = accPump = 0; accN = 0;
+#endif
+    frames++; frame++; if (frame == 10) crashrep_stage(NULL); /* (up: no start to report) */
+#ifdef SB_ANDROIDTV
+    if (frame == 1) fprintf(stderr, "[start] stage: the first frame is on the screen\n");
+    if (frame == 400 && getenv("SB_FREEZE_TEST")) { fprintf(stderr, "[test] SB_FREEZE_TEST: the main loop stuck 20 s on purpose (development: the hang reports' path)\n"); SDL_Delay(20000); } /* (test builds only, as below) */
+    if (frame == 400 && getenv("SB_CRASH_TEST")) { fprintf(stderr, "[test] SB_CRASH_TEST: a crash on purpose (development: the crash reports' path)\n"); raise(SIGSEGV); } /* (only a test build takes it: a published one ignores the env, MainActivity) */
+    { static Uint32 firstAt; if (frame == 1) firstAt = SDL_GetTicks(); /* (through the first seconds: the next start is a normal one; 300 frames, or 6 s after the first frame on a box that draws slowly: a TV switched off in those seconds never reads as a start that died) */
+      if (atvStartMark[0] && (frame == 300 || (frame > 1 && firstAt && SDL_GetTicks() - firstAt > 6000))) { remove(atvStartMark); remove(atvStartMarkJ); atvStartMark[0] = 0; } }
+#endif
+#ifdef SB_ANDROIDTV
+    static int statEvery = -1; if (statEvery < 0) { statEvery = getenv("SB_FRAMEEVERY") ? atoi(getenv("SB_FRAMEEVERY")) : 300; if (statEvery < 30) statEvery = 300; } /* (development: the frame lines more often) */
+    if (frame == 1 || frame == 10 || frame % statEvery == 0)
+#else
+    if (frame == 1 || frame == 10 || frame % 300 == 0)
+#endif
+    { { int q, w; img_queue_stats(&q, &w); fprintf(stderr, "[frame] pictures: %d queued, %d to upload\n", q, w); } fprintf(stderr, "[frame] %d drawn, %d fps, %d MB of pictures, cpu %.1f ms (pumps %.1f tick %.1f draw %.1f flush %.1f evict %.1f), swap %.1f ms, %d calls %d quads\n", frame, fps, img_used_mb(), accN ? accCpu / accN : 0, accN ? accPre / accN : 0, accN ? accTick / accN : 0, accN ? accDraw / accN : 0, accN ? accEnd / accN : 0, accN ? accPump / accN : 0, accN ? accSwap / accN : 0, gfx_draw_calls(), gfx_quads()); { char pr[256]; pace_report(pr, sizeof pr); fprintf(stderr, "[frame] %s\n", pr); } if (getenv("SB_MIDLOG")) { extern int gfx_mid_switches(void); fprintf(stderr, "[mid] %d mid-frame target switches since the last line\n", gfx_mid_switches()); } if (getenv("SB_FILL")) { char fr[300]; gfx_fill_report(fr, sizeof fr); fprintf(stderr, "[fill] %s %s\n", stress_screen(), fr); } { double lm, wm; int r, sh, lk; text_stats(&lm, &wm, &r, &sh, &lk); fprintf(stderr, "[frame] gl flushes %.1f ms per frame; text: lines %.1f ms, widths %.1f ms, %d rasterised, %d shaped, %d lookups (per frame over %d)\n", accN ? gfx_flush_ms(1) / accN : 0, accN ? lm / accN : 0, accN ? wm / accN : 0, r, sh, lk, accN); } accCpu = accSwap = accPre = accTick = accDraw = accEnd = accPump = 0; accN = 0;
 #ifndef SB_MAC
       if (getenv("SB_PROF")) prof_report();
 #endif
@@ -492,6 +642,12 @@ int main(int argc, char **argv) {
   applog_heartbeat(0); /* (the watchdog stops watching: a long exit is no freeze) */
   fprintf(stderr, "[exit] after %d frames\n", frame);
   p2p_shutdown(); /* the engine's threads end and its buffer files go */
+#ifdef SB_ANDROIDTV
+  if (atvStartMark[0]) { remove(atvStartMark); remove(atvStartMarkJ); } /* (a clean end: the next start is a normal one) */
+#endif
+#ifdef SB_ANDROIDTV
+  store_writes_wait(); /* (Android ends the process with the app's screen: every queued write done first, none landing after this flush) */
+#endif
   store_flush();
   SDL_GL_DeleteContext(ctx); SDL_DestroyWindow(win); SDL_Quit();
   return 0;

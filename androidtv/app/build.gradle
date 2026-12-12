@@ -1,0 +1,90 @@
+// The formatting is rough and I'm not going to bother. Pull requests that fix it are welcome; complaints without one help neither me nor the end user.
+plugins {
+    id 'com.android.application'
+}
+
+/* the Java package stays upstream's (src/platform/androidtv/atv.h names it for JNI); the installed app is ours. Both
+   builds share one id: the Bundled IPTV APK replaces the plain one, as on webOS (-PsbIptv=1, tools/androidtv/apk.sh) */
+def JAVA_PKG = 'app.stremioorigin.tv'
+def APP_ID = 'io.github.abdelrahman7gab.iptvorigin'
+def IPTV = (project.findProperty('sbIptv') ?: '0') == '1'
+
+/* release signing: tv.properties outside the repo (-PsbKeyProps=..., tools/androidtv/apk.sh; default ~/origin-build/android/keys) */
+def keyProps = new Properties()
+def keyPropsFile = new File(project.findProperty('sbKeyProps') ?: new File(System.getProperty('user.home'), 'origin-build/android/keys/tv.properties').path)
+def hasKeys = keyPropsFile.exists()
+if (hasKeys) {
+    keyPropsFile.withInputStream { keyProps.load(it) }
+}
+
+android {
+    namespace JAVA_PKG
+    compileSdk 36
+
+    defaultConfig {
+        applicationId APP_ID
+        minSdk 21
+        targetSdk 35
+        /* the version is the TV app's (pkg/appinfo.json): one train for every platform */
+        def ver = System.getenv('SB_VERSION') ?: new groovy.json.JsonSlurper().parse(file('../../pkg/appinfo.json')).version   /* SB_VERSION=1.0.9: a test build numbered below the release (the update flow) */
+        def p = ver.tokenize('.').collect { it as int }
+        versionName ver
+        versionCode p[0] * 10000 + p[1] * 100 + p[2]
+        resValue 'string', 'app_name', 'IPTV Origin'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (hasKeys) {
+            release {
+                storeFile file(keyProps.getProperty('storeFile'))
+                storePassword keyProps.getProperty('storePassword')
+                keyAlias keyProps.getProperty('keyAlias')
+                keyPassword keyProps.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        debug { resValue 'bool', 'dev_hooks', 'true' }
+        release {
+            minifyEnabled false
+            resValue 'bool', 'dev_hooks', System.getenv('SB_DEVHOOKS') == '1' ? 'true' : 'false'   /* SB_DEVHOOKS=1: a release-signed TEST build that takes test settings (never published) */
+            if (hasKeys) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    /* ONE APK for every Android TV: both library sets inside (lib/arm64-v8a, lib/armeabi-v7a), Android installs the
+       one the device runs (most streamers run a 32-bit Android, even on 64-bit chips). No ABI splits */
+    defaultConfig { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../assets']
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true   /* the libraries unpacked on install: the torrent engine is opened by its file name */
+        }
+    }
+}
+
+dependencies {
+    /* the player: Media3 (ExoPlayer), Apache 2.0, with HLS and DASH, and its subtitle view for text tracks in the file */
+    def media3 = '1.8.0'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-exoplayer-dash:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+    /* DTS, TrueHD, AC-3/E-AC-3 and more decoded in the app when the box cannot pass them through (FFmpeg, built by Jellyfin) */
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:$media3+1"
+}

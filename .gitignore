@@ -3,3 +3,13 @@ toolchain/
 *.ipk
 .DS_Store
 keys.env
+# Android TV (Gradle output, local SDK path, packed libraries; keys live outside the repo, ~/origin-build/android/keys)
+androidtv/.gradle/
+androidtv/build/
+androidtv/app/build/
+androidtv/local.properties
+androidtv/app/src/main/jniLibs/
+*.apk
+*.jks
+*.keystore
+tv.properties

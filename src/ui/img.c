@@ -23,6 +23,11 @@
 #define STBI_NO_PNM
 #define STBI_NO_GIF
 #include "stb_image.h"
+#ifdef SB_ANDROIDTV
+#ifdef SB_ANDROIDTV
+unsigned char *atv_jpeg_decode(const unsigned char *data, size_t len, int bw, int bh, int *w, int *h); /* platform/androidtv/plat_atv.c */
+#endif
+#endif /* SB_ANDROIDTV */
 #include "ui/palette.h"
 #include "stb_image_write.h"
 #include "src/webp/decode.h"
@@ -62,7 +67,11 @@ typedef struct Img {
   char *url; unsigned hash; int w, h;           /* the cache key (a shaped variant carries its shape in it) and the requested size */
   char *src; int fit; float radius;             /* the picture's own address; fit -1 = as it is, else the shape (img_get_shaped) */
   int state;                                    /* 0 queued, 1 loading, 2 ready, 3 failed */
+#ifndef SB_ANDROIDTV
   unsigned char *px; int pw, ph, pch;           /* decoded pixels waiting for upload */
+#else /* SB_ANDROIDTV */
+  unsigned char *px; int pw, ph, pch, opaque;   /* decoded pixels waiting for upload (opaque: no pixel shows through: drawn without blending) */
+#endif /* SB_ANDROIDTV */
   GLuint tex; float aspect; int bytes;
   GLuint upTex; int upRow;                      /* a large picture uploading in bands over several frames */
   int urgent;                                   /* the picture the screen waits on (a backdrop): it goes up first, in bigger bands */
@@ -221,6 +230,10 @@ static void decode_part(Img *im, unsigned char *data, size_t len, int fromNet, c
   else {
 #if defined(SB_WEBOS) || defined(SB_TIZEN)
     if (!(px = jpeg_scaled(im, data, len, &w, &h)))
+#ifdef SB_ANDROIDTV
+#elif defined(SB_ANDROIDTV)
+    if (!(len >= 4 && data[0] == 0xFF && data[1] == 0xD8 && im->w > 0 && im->h > 0 && (px = atv_jpeg_decode(data, len, im->w, im->h, &w, &h)))) /* (Android's own decoder, at a half, quarter or eighth) */
+#endif /* SB_ANDROIDTV */
 #endif
     px = stbi_load_from_memory(data, (int)len, &w, &h, &ch, 4); } /* (a JPEG at a half, quarter or eighth of its size when that still covers its box) */
   if (px && fromNet) { int shownBig = !(im->fit >= 0) && (long)im->w * im->h > 1280L * 720; /* (no small copy is kept for those) */
@@ -258,6 +271,9 @@ static void *worker(void *a) { plat_thread_background(10); int wid = (int)(intpt
     im->state = 1; if (wid < WORKERS_MAX) busy[wid] = im;
     pthread_mutex_unlock(&mu);
     load(im);
+#ifdef SB_ANDROIDTV
+    if (im->px && im->pch == 4) { int op = 1; for (long i = 3, n = (long)im->pw * im->ph * 4; i < n; i += 4) if (im->px[i] != 255) { op = 0; break; } im->opaque = op; } else im->opaque = 0; /* (a JPEG poster or backdrop: every pixel opaque) */
+#endif /* SB_ANDROIDTV */
     pthread_mutex_lock(&mu); if (wid < WORKERS_MAX) busy[wid] = NULL;
     if (im->state != 3) im->state = 2;
     done_push(im);
@@ -270,8 +286,17 @@ int img_init(const char *dir) {
   for (int i = 0; i < WORKERS; i++) { pthread_t t; pthread_create(&t, NULL, worker, (void *)(intptr_t)i); pthread_detach(t); }
   return 1;
 }
+#ifndef SB_ANDROIDTV
 static float drawScale = 1.0f;
 void img_set_draw_scale(float sc) { drawScale = sc > 0 && sc < 1 ? sc : 1.0f; }
+#else /* SB_ANDROIDTV */
+static float drawScale = 1.0f; static int hidpiOK;
+/* a platform drawing above 1080 (Android TV's 4K pages) lets pictures decode above their layout size too; elsewhere
+   (the LG TV, the Mac preview's Retina) a scale above 1 stays 1, as before */
+void img_allow_hidpi(int on) { hidpiOK = on; }
+int img_hidpi(void) { return hidpiOK && drawScale >= 1.5f; }
+void img_set_draw_scale(float sc) { drawScale = sc > 0 && (sc < 1 || hidpiOK) ? sc : 1.0f; }
+#endif /* SB_ANDROIDTV */
 void img_set_budget_mb(int mb) { budgetBytes = (long)mb * 1024 * 1024; }
 int img_budget_mb(void) { return (int)(budgetBytes / (1024 * 1024)); }
 void img_queue_stats(int *queued, int *waiting) { pthread_mutex_lock(&mu); *queued = qn; *waiting = dn; pthread_mutex_unlock(&mu); }
@@ -298,7 +323,11 @@ static Img *request_as(const char *key, const char *src, int w, int h, int fit, 
     if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
     return im; }
   if (pfMode && usedBytes > budgetBytes * 9 / 10) return NULL; /* a look-ahead never crowds out what is on screen */
+#ifndef SB_ANDROIDTV
   if (drawScale < 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
+#else /* SB_ANDROIDTV */
+  if (drawScale != 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
+#endif /* SB_ANDROIDTV */
   im = calloc(1, sizeof *im); im->url = strdup(key); im->src = key == src ? im->url : strdup(src); im->hash = hs; im->w = w; im->h = h; im->fit = fit; im->radius = radius; im->lastUse = frameNo; im->askAt = mono_s();
   im->wantTex = 1; im->pfOnly = pfMode;
   im->next = table[hs % BUCKETS]; table[hs % BUCKETS] = im;
@@ -372,15 +401,30 @@ int img_loaded(const char *url) { Img *im = find(url, fnv(url)); return im && im
 #else
 #define UP_BUDGET (320L * 1024) /* this TV converts ~100 KB a millisecond for its GPU: ~3 ms a frame */
 #endif
+#ifdef SB_ANDROIDTV
+static long upBudget = UP_BUDGET; /* (Android TV: measured on the box at the start, img_set_upload_budget) */
+void img_set_upload_budget(long bytes) { if (bytes > 0) upBudget = bytes; }
+#endif /* SB_ANDROIDTV */
 #define UP_URGENT (768L * 1024) /* a backdrop: in a few frames, as before (its fade waits for the whole picture) */
+#ifdef SB_ANDROIDTV
+static long upUrgent(void) { return upBudget * 2 > UP_URGENT ? upBudget * 2 : UP_URGENT; } /* (a backdrop: never less than the steady rate) */
+#endif /* SB_ANDROIDTV */
 static int upLog = -1; /* SB_UPLOG: each upload's size and time (development) */
 static void up_log(const char *what, long bytes, Uint64 t0) { if (upLog < 0) upLog = getenv("SB_UPLOG") != NULL; if (!upLog) return; double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency(); fprintf(stderr, "[up] %s %ld KB %.1f ms\n", what, bytes / 1024, ms); }
 static Img *upCur;
+#ifndef SB_ANDROIDTV
 static void up_done(Img *im) { im->tex = im->upTex; im->upTex = 0; gfx_tex_fade_in(im->tex); im->shown = 1; /* every arrival fades in, a reload too: one let go under a fast scroll and loaded again came back over its placeholder at once (a pop); one loaded again out of sight has faded before it is seen */
+#else /* SB_ANDROIDTV */
+static void up_done(Img *im) { im->tex = im->upTex; im->upTex = 0; gfx_tex_set_opaque(im->tex, im->opaque); gfx_tex_fade_in(im->tex); im->shown = 1; /* every arrival fades in, a reload too: one let go under a fast scroll and loaded again came back over its placeholder at once (a pop); one loaded again out of sight has faded before it is seen */
+#endif /* SB_ANDROIDTV */
   if (im->askAt > 0 && frameNo - im->lastUse <= 2) { waitMs[waitN++ & 127] = (float)((mono_s() - im->askAt) * 1000); im->askAt = 0; } /* (on screen: how long it took) */ im->bytes = im->pw * im->ph * im->pch; usedBytes += im->bytes; free(im->px); im->px = NULL; im->lastUse = frameNo; }
 static long up_band(Img *im, long budget) { /* rows up to the budget, in whole 16-row blocks; what was sent */
   long row = (long)im->pw * im->pch; int rows = (int)(budget / row); rows = rows < 16 ? 16 : rows & ~15; if (im->upRow + rows > im->ph) rows = im->ph - im->upRow;
+#ifndef SB_ANDROIDTV
   Uint64 u0 = SDL_GetPerformanceCounter(); gfx_tex_update(im->upTex, im->px + (size_t)im->upRow * row, 0, im->upRow, im->pw, rows, im->pch); up_log("band", (long)rows * row, u0); im->upRow += rows;
+#else /* SB_ANDROIDTV */
+  Uint64 u0 = SDL_GetPerformanceCounter(); gfx_tex_upload_raw(im->upTex, im->px + (size_t)im->upRow * row, 0, im->upRow, im->pw, rows, im->pch); /* (not drawn until whole: nothing on screen changes) */ up_log("band", (long)rows * row, u0); im->upRow += rows;
+#endif /* SB_ANDROIDTV */
   if (im->upRow >= im->ph) { up_done(im); upCur = NULL; }
   return rows * row;
 }
@@ -388,17 +432,31 @@ void img_pump(void) {
   long sent = 0;
   /* a poster (540 KB) goes up whole in a frame (about 5 ms on the TV) instead of in two halves, and with the remote at
      rest about two can (a bigger burst made the next move stutter on a 2-core 1 GB box): up to ~90 a second, not 24 */
+#ifndef SB_ANDROIDTV
   extern float app_idle(void); long BUD = app_idle() > 0.4f ? UP_BUDGET * 5 / 2 : UP_BUDGET;
   if (upCur) { if (!upCur->wantTex) { gfx_tex_recycle(upCur->upTex, upCur->pw, upCur->ph, upCur->pch, 1); upCur->upTex = 0; free(upCur->px); upCur->px = NULL; upCur->state = 0; upCur = NULL; } else { sent += up_band(upCur, upCur->urgent ? UP_URGENT : UP_BUDGET); if (upCur) return; } }
+#else /* SB_ANDROIDTV */
+  extern float app_idle(void); static int burst = -1; if (burst < 0) burst = !getenv("SB_UPBURST") || atoi(getenv("SB_UPBURST")); /* (SB_UPBURST=0: a platform whose GPU takes pictures slowly keeps the steady rate) */
+  long BUD = burst && app_idle() > 0.4f ? upBudget * 5 / 2 : upBudget;
+  if (upCur) { if (!upCur->wantTex) { gfx_tex_recycle(upCur->upTex, upCur->pw, upCur->ph, upCur->pch, 1); upCur->upTex = 0; free(upCur->px); upCur->px = NULL; upCur->state = 0; upCur = NULL; } else { sent += up_band(upCur, upCur->urgent ? upUrgent() : upBudget); if (upCur) return; } }
+#endif /* SB_ANDROIDTV */
   Uint64 t0 = SDL_GetPerformanceCounter(); double hz = (double)SDL_GetPerformanceFrequency();
   for (int n = 0; n < 6 && sent < BUD; n++) {
+#ifndef SB_ANDROIDTV
     if (sent && (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / hz > (BUD > UP_BUDGET ? 8.0 : 6.0)) return; /* first uploads also allocate: time counts too */
+#else /* SB_ANDROIDTV */
+    if (sent && (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / hz > (BUD > upBudget ? 8.0 : 6.0)) return; /* first uploads also allocate: time counts too */
+#endif /* SB_ANDROIDTV */
     pthread_mutex_lock(&mu); Img *im = done_pop(); pthread_mutex_unlock(&mu);
     if (!im) return;
     if (im->px && (im->tex || !im->wantTex)) { free(im->px); im->px = NULL; continue; } /* a reload for the colours only, or nobody draws it */
     if (!im->px) continue;
     long bytes = (long)im->pw * im->ph * im->pch;
+#ifndef SB_ANDROIDTV
     long cap = im->urgent ? UP_URGENT : BUD;
+#else /* SB_ANDROIDTV */
+    long cap = im->urgent ? upUrgent() : BUD;
+#endif /* SB_ANDROIDTV */
     if (bytes <= cap - sent || (!sent && bytes <= cap * 2)) { sent += bytes; Uint64 u0 = SDL_GetPerformanceCounter(); im->upTex = gfx_tex_create(im->px, im->pw, im->ph, im->pch, 1); up_log("whole", bytes, u0); up_done(im); continue; }
     if (sent) { pthread_mutex_lock(&mu); done_push(im); pthread_mutex_unlock(&mu); return; } /* next frame, first */
     { Uint64 u0 = SDL_GetPerformanceCounter(); im->upTex = gfx_tex_create(NULL, im->pw, im->ph, im->pch, 1); up_log("alloc", bytes, u0); } im->upRow = 0; upCur = im; up_band(im, cap); return;
@@ -407,6 +465,7 @@ void img_pump(void) {
 void img_release_unused(int keepMb) {
   long keep = keepMb > 0 ? (long)keepMb * 1024 * 1024 : budgetBytes;
   if (usedBytes <= keep) return;
+#ifndef SB_ANDROIDTV
   /* drop the least recently used textures until under the budget; keep what was drawn in the last few frames */
   for (int pass = 0; pass < 8 && usedBytes > keep; pass++) {
     unsigned oldest = 0xffffffffu;
@@ -418,8 +477,31 @@ void img_release_unused(int keepMb) {
         /* loaded again (from its small copy) only when it is asked for again: queueing it at once made a loop under
            memory pressure (decode, upload, evict, decode...) that filled the queue, and a new backdrop could not get in */
         i->state = 2; i->wantTex = 0; }
+#else /* SB_ANDROIDTV */
+  /* the least recently drawn texture let go, one at a time, until under the budget (a whole half-second of them at once
+     overshot: a little over the budget, every picture of that slice went, and a step back asked for them again); what
+     was on screen in the last 2 s stays (a step back never reloads it) unless a real overflow (an eighth over) needs it,
+     then all but the last 3 frames' */
+  int strict = 0;
+  for (int n = 0; n < 64 && usedBytes > keep; n++) {
+    Img *o = NULL;
+    for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next) if (i->tex && !i->pin && (!o || i->lastUse < o->lastUse)) o = i;
+    if (!o) return;
+    if (frameNo - o->lastUse < (strict ? 3u : 120u)) { if (!strict && usedBytes > keep + keep / 8) { strict = 1; n--; continue; } return; }
+    gfx_tex_recycle(o->tex, o->pw, o->ph, o->pch, 1); o->tex = 0; usedBytes -= o->bytes; o->bytes = 0; o->evictAt = mono_s(); stEvict++;
+    /* loaded again (from its small copy) only when it is asked for again: queueing it at once made a loop under
+       memory pressure (decode, upload, evict, decode...) that filled the queue, and a new backdrop could not get in */
+    o->state = 2; o->wantTex = 0;
+#endif /* SB_ANDROIDTV */
   }
 }
+#ifdef SB_ANDROIDTV
+/* every picture's texture let go but the pinned ones (the app in the background on a box with little memory: Android
+   kills the biggest apps first; each comes back from its small copy when next asked for) */
+void img_release_all(void) {
+  for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next) if (i->tex && !i->pin) {
+    gfx_tex_recycle(i->tex, i->pw, i->ph, i->pch, 1); i->tex = 0; usedBytes -= i->bytes; i->bytes = 0; i->evictAt = mono_s(); stEvict++; i->state = 2; i->wantTex = 0; } }
+#endif /* SB_ANDROIDTV */
 void img_cover_uv(float ta, float ba, int top, float *u0, float *v0, float *u1, float *v1) {
   *u0 = 0; *v0 = 0; *u1 = 1; *v1 = 1;
   if (ta > ba) { float k = ba / ta; *u0 = (1 - k) / 2; *u1 = *u0 + k; }  /* texture wider than the box: crop the sides */

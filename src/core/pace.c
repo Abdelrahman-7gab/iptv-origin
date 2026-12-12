@@ -46,6 +46,9 @@ double pace_period(void) { return steps[step]; }
 void pace_set_hz(int hz) { if (hz < 24 || hz > 240 || getenv("SB_HZ") || getenv("SB_PACE")) return; steps[0] = 1000.0 / hz; steps[1] = 2000.0 / hz; steps[2] = 3000.0 / hz; fprintf(stderr, "[pace] the screen takes %d frames a second: the app at %d\n", hz, hz); }
 static void sleep_until(double t) {
   double d = t - now_ms();
+#ifdef SB_ANDROIDTV
+  if (d > 100) { d = 100; t = now_ms() + 100; }   /* a clock that stepped back (seen on old Android) never turns one frame's wait into minutes */
+#endif /* SB_ANDROIDTV */
   if (d > 2.0) SDL_Delay((Uint32)(d - 1.5));          /* the scheduler wakes late: sleep short of it, then wait the rest out */
   while (now_ms() < t) { }
 }

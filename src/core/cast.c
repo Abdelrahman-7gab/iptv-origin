@@ -73,6 +73,9 @@ static void ids(void) {
     if (f) { if (fgets(mac, sizeof mac, f)) mac[strcspn(mac, "\r\n")] = 0; fclose(f); }
     if (mac[0]) break; }
   freeifaddrs(ifs);
+#ifdef SB_ANDROIDTV
+  if (!mac[0] && getenv("SB_MAC")) snprintf(mac, sizeof mac, "%s", getenv("SB_MAC")); /* the platform's own answer where the system file is closed to apps (Android TV) */
+#endif /* SB_ANDROIDTV */
 }
 static int token_ok(const char *t) {
   if (!t || strlen(t) != 32) return 0; const char *l = H.get("castTokens", "");
@@ -269,8 +272,15 @@ void cast_tick(void) {
   if (udp >= 0) for (int k = 0; k < 8; k++) { char b[64]; struct sockaddr_in from; socklen_t fl = sizeof from;
     ssize_t n = recvfrom(udp, b, sizeof b - 1, 0, (struct sockaddr *)&from, &fl); if (n <= 0) break; b[n] = 0;
     if (strncmp(b, "SBORIGIN?", 9) || !lan(&from)) continue;
+#ifndef SB_ANDROIDTV
     char r[400]; int rn = snprintf(r, sizeof r, "{\"id\":\"%s\",\"name\":\"%s\",\"plat\":\"%s\",\"ver\":\"%s\",\"port\":%d,\"mac\":\"%s\",\"paired\":%s}\n",
       tvId, H.name ? H.name() : "TV", H.plat, H.ver, CAST_WS_PORT, mac, H.get("castTokens", "")[0] ? "true" : "false");
+#else /* SB_ANDROIDTV */
+    const char *ex = getenv("SB_CAST_EXTRA"); /* the platform's own fields (Android TV: how a phone can open the app and wake the box) */
+    char r[900]; int rn = snprintf(r, sizeof r, "{\"id\":\"%s\",\"name\":\"%s\",\"plat\":\"%s\",\"ver\":\"%s\",\"port\":%d,\"mac\":\"%s\",\"paired\":%s%s%s}\n",
+      tvId, H.name ? H.name() : "TV", H.plat, H.ver, CAST_WS_PORT, mac, H.get("castTokens", "")[0] ? "true" : "false", ex && *ex ? "," : "", ex ? ex : "");
+    if (rn >= (int)sizeof r) rn = (int)sizeof r - 1;
+#endif /* SB_ANDROIDTV */
     sendto(udp, r, (size_t)rn, 0, (struct sockaddr *)&from, fl); }
   if (lis >= 0) for (int k = 0; k < 2; k++) { struct sockaddr_in from; socklen_t fl = sizeof from; int fd = accept(lis, (struct sockaddr *)&from, &fl); if (fd < 0) break;
     int slot = -1; for (int i = 0; i < MAXC; i++) if (C[i].fd < 0) { slot = i; break; }

@@ -4,6 +4,8 @@
 #include "core/json.h"
 #include "core/net.h"
 #include "core/store.h"
+#include "core/video.h"
+#include "ui/gfx.h"
 #include "screens/player.h"
 #include "screens/livehub.h"
 #include "screens/livepeek.h"
@@ -314,7 +316,14 @@ void live_start(const Item *it, const Item *from, int nfrom, int zap) {
     L.asked = 0; PK.id[0] = 0; played(it); for (int i = 0; i < nline; i++) if (!strcmp(lineup[i].id, it->id)) curLine = i;
     cardIt = *it; card.it = &cardIt; card.on = 1; card.failed = 0; card.backHint = 0; card.at = now_s();
     Stream s = PK.s; fprintf(stderr, "[live] the preview's stream opens\n");
-    card.tuning = 1; if (zap && player_open()) { switch_to(&s, it); return; } if (!zap) { float r[5]; char src[SB_URL_MAX]; if (lpk_fullscreen(it->id) && !remote() && lpk_handoff(it->id, src, sizeof src, r) && !strcmp(src, s.url)) player_adopt_next(src, r[0], r[1], r[2], r[3], r[4]); /* full screen behind All channels: it carries on as it plays (no reload, no grow) */
+    card.tuning = 1; if (zap && player_open()) { switch_to(&s, it); return; } if (!zap) { float r[5]; char src[SB_URL_MAX];
+#ifdef SB_ANDROIDTV
+      /* Android TV: the preview and the player are one ExoPlayer, so a reload would tune the playing channel again
+         (2-12 s). A box's channel too goes full screen at once as it plays: no grow, no reload (2026-11-08, the user) */
+      int full = lpk_fullscreen(it->id); if (!remote() && lpk_handoff(it->id, src, sizeof src, r) && !strcmp(src, s.url)) { if (!full) video_set_window(0, 0, SB_W, SB_H); player_adopt_next(src, 0, 0, SB_W, SB_H, 0); }
+#else
+      if (lpk_fullscreen(it->id) && !remote() && lpk_handoff(it->id, src, sizeof src, r) && !strcmp(src, s.url)) player_adopt_next(src, r[0], r[1], r[2], r[3], r[4]); /* full screen behind All channels: it carries on as it plays (no reload, no grow) */
+#endif
       else { extern void lpk_release(void); lpk_release(); art_up(it); } } L.art = 0; /* (a box: the player's own loader, as any channel; the box no longer grows into the player: 2026-11-08, the user) */ waitPic = 1; waitAt = now_s(); app_play(&s, it->type, it->id, it->id, 0); player_title_hint(it); hub_playing(it->id); return; }
   if (L.asked && L.peek && !strcmp(L.it.id, it->id)) { /* the preview is still looking for it: that search goes on, for the player now */
     L.peek = 0; L.zap = zap; PK.id[0] = 0; cardIt = *it; card.it = &cardIt; card.on = 1; card.tuning = 1; card.failed = 0; card.backHint = 0; card.at = now_s();

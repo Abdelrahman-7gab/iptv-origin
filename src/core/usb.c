@@ -44,6 +44,9 @@
 
 #define MIN_FREE_MB 512   /* less than this is no help over the TV's own storage */
 #define LOOK_S 3          /* seconds between looks */
+#ifdef SB_ANDROIDTV
+static long min_free(void) { const char *e = getenv("SB_USB_MINFREE"); return e && *e ? atol(e) : MIN_FREE_MB; } /* (development: SB_USB_MINFREE=<MB>, a smaller test drive, e.g. Android's 512 MB virtual disk) */
+#endif /* SB_ANDROIDTV */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t wake = PTHREAD_COND_INITIALIZER;
 static pthread_t th; static int running, quit;
@@ -195,7 +198,11 @@ static int look(UsbDrive *best, const UsbDrive *prev, int hadPrev) {
       continue; }
     if (!devDir && !dev_alive(c[i].path)) { seen_add(&c[i], "pulled out, the mount left"); if (note(c[i].path, WHY_STALE)) fprintf(stderr, "[usb] %s: its drive was pulled out (only the mount is left), not used\n", c[i].path); continue; }
     long fr = (long)((unsigned long long)v.f_bavail * v.f_frsize >> 20), tot = (long)((unsigned long long)v.f_blocks * v.f_frsize >> 20);
+#ifndef SB_ANDROIDTV
     if (fr < MIN_FREE_MB) { seen_add(&c[i], "under 512 MB free"); continue; }
+#else /* SB_ANDROIDTV */
+    if (fr < min_free()) { seen_add(&c[i], "under 512 MB free"); continue; }
+#endif /* SB_ANDROIDTV */
     if (found && fr <= best->freeMb) { seen_add(&c[i], "reachable, less room than the one used"); continue; }
     UsbDrive d; memset(&d, 0, sizeof d); snprintf(d.mnt, sizeof d.mnt, "%s", c[i].path); fs_name(c[i].path, c[i].fs, d.fs, sizeof d.fs);
     d.freeMb = fr; d.totalMb = tot; snprintf(d.name, sizeof d.name, "%s", c[i].label);

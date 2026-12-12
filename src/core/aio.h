@@ -11,8 +11,12 @@
 #include <stddef.h>
 
 #define AIO_CLIENT_NAME    "AIOStreams webOS" /* the name packages/web gives itself on webOS */
+#ifdef SB_ANDROIDTV
+#define AIO_DEVICE_NAME    "Android TV" /* (the client name stays the one the server knows) */
+#else
 #define AIO_DEVICE_NAME    "LG webOS TV" /* default; the app may put the model in s->device_name */
-#define AIO_CLIENT_VERSION "0.3.2"
+#endif
+#define AIO_CLIENT_VERSION "0.4.0"
 #define AIO_TICKS_PER_MS   10000LL
 #define AIO_LAST_VERSIONS  64
 #define AIO_TRACK_UNSET    (-2) /* in a report: leave the track index out; -1 means "off" */

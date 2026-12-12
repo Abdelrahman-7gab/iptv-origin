@@ -33,7 +33,11 @@ int lpk_shown_now(void) { return K.id[0] && K.shown && !K.out && !K.failed && K.
 /* Back on a channel that grew from its preview: it can go back into the box, and takes its playback back there */
 int lpk_can_return(const char *id) { return id && K.handed && !strcmp(K.it.id, id); }
 int lpk_take_back(const char *id) { if (!lpk_can_return(id)) return 0; snprintf(K.id, sizeof K.id, "%s", id); K.own = 1; K.shown = 1; K.asked = 1; K.failed = 0; K.out = 0; K.handed = 0; K.quiet = 0;
-  tween_set(&K.a, 1); if (bw >= SB_W - 1 && bh >= SB_H - 1) video_set_window(0, 0, SB_W, SB_H); /* (full screen behind All channels: there again, whatever the player did) */ want = K.it; wanted = 1; live_peek_set(id, &K.st); /* (its stream known again: OK takes it as it plays once more) */ fprintf(stderr, "[peek] the player gave it back as it plays\n"); return 1; }
+  tween_set(&K.a, 1); if (bw >= SB_W - 1 && bh >= SB_H - 1) video_set_window(0, 0, SB_W, SB_H); /* (full screen behind All channels: there again, whatever the player did) */
+#ifdef SB_ANDROIDTV
+  else video_set_window(bx, by, bw, bh); /* (a box's channel was taken full screen at once: back into the box) */
+#endif
+  want = K.it; wanted = 1; live_peek_set(id, &K.st); /* (its stream known again: OK takes it as it plays once more) */ fprintf(stderr, "[peek] the player gave it back as it plays\n"); return 1; }
 /* OK on the channel previewing: the player takes the stream as it plays (no second load), the box it is in given */
 int lpk_handoff(const char *id, char *src, size_t cap, float *r) {
   if (!id || strcmp(id, K.id) || !K.own || !K.shown || K.out || K.a.v < 0.5f) return 0;

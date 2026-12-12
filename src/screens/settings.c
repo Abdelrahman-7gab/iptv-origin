@@ -461,7 +461,11 @@ static void yh_draw(float R, float cy, uint32_t col, int rtl) { char a[96], b[96
 static float right_w(const Setting *o, int focused) { /* what sits right of the words: a switch, a value with its arrows */
   if (ab_busy(o)) return 24 + 300; /* the live speed and its ring */
   if (is_switch(o) && !o->action && !o->info) return 24 + 64;
+#ifndef SB_ANDROIDTV
   if (!strcmp(o->k, "__homeEdit") && !home_rows_only()) return 24 + yh_w(); /* Press [yellow] on Home, at its far end (not on a rows-only face: its remotes often have no colour keys) */
+#else /* SB_ANDROIDTV */
+  if (!strcmp(o->k, "__homeEdit") && !home_rows_only() && plat_has_color_keys()) return 24 + yh_w(); /* Press [yellow] on Home, at its far end (not on a rows-only face: its remotes often have no colour keys) */
+#endif /* SB_ANDROIDTV */
   if (o->action || o->info) return 0;
   char vb[128]; const char *vt = val_text(o, vb, sizeof vb);
   (void)focused; float dw = o->nopts >= 2 ? (o->nopts <= 7 ? (o->nopts - 1) * 11 + 16 : 96) : 0; /* (the dots under the value: as wide as they need) */
@@ -1067,7 +1071,11 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
   uint32_t lc = col_mix(o->action ? ACC3 : WHITE_A(255), ACC_FG, fk), dc = col_mix(WHITE_A(199), col_alpha(ACC_FG, 0.85f), fk);
   int trk = !strcmp(o->k, "__traktUnlink") || !strcmp(o->k, "__discord") || !strncmp(o->k, "__lang:", 7);
   if (!strncmp(o->k, "__lang:", 7) && !strcmp(o->k + 7, store_get("uiLang", "auto"))) icon_draw("check", rtl ? R : R - 28, y + h / 2 - 14, 28, col_mix(ACC3, ACC_FG, fk)); /* (the language in use) */ if (trk) lc = col_mix(WHITE_A(255), ACC_FG, fk); /* Trakt's rows read like any setting (not the action colour); its mark says whose they are */
+#ifndef SB_ANDROIDTV
   if (!strcmp(o->k, "__homeEdit") && !home_rows_only()) yh_draw(R, y + h / 2, dc, rtl);
+#else /* SB_ANDROIDTV */
+  if (!strcmp(o->k, "__homeEdit") && !home_rows_only() && plat_has_color_keys()) yh_draw(R, y + h / 2, dc, rtl);
+#endif /* SB_ANDROIDTV */
   if (o->off) { lc = col_mix(WHITE_A(110), WHITE_A(235), fk); dc = col_mix(WHITE_A(96), WHITE_A(200), fk); }
   if (o->danger) { lc = col_mix(RGB(0xef, 0x8f, 0x8a), WHITE_A(255), fk); gfx_rect(x + 24, y - ROWGAP / 2.0f - 9, CLW - 48, 1, WHITE_A(40)); /* (a line above it, as over Log out) */
     icon_draw("set_out", rtl ? L - 30 : L, y + h / 2 - 15, 30, lc); L += rtl ? -46 : 46; tw -= 46; } /* greyed: dim, but plain to read when focused (on a neutral highlight) */
