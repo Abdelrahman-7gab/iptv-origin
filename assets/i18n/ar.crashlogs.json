@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "أُرسلت إلى المطوّر",
+ "Crashes": "أعطال",
+ "Won’t play": "لا يعمل التشغيل",
+ "Buffering or slow": "تقطيع أو بطء",
+ "Subtitles or audio": "الترجمة أو الصوت",
+ "Menus or navigation": "القوائم أو التنقل",
+ "Something else": "شيء آخر",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "ما الذي حدث؟ تُرسل سجلاتك إلى المطوّر مختومة: لا يستطيع فتحها سواه."
+}

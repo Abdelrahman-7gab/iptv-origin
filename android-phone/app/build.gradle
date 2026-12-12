@@ -1,0 +1,85 @@
+// The formatting is rough and I'm not going to bother. Pull requests that fix it are welcome; complaints without one help neither me nor the end user.
+plugins {
+    id 'com.android.application'
+}
+
+/* the Java package stays upstream's (JNI names it); the installed app is ours. Both builds share one id: the Bundled IPTV
+   APK replaces the plain one, as on the TVs (-PsbIptv=1, tools/phone/apk.sh) */
+def IPTV = (project.findProperty('sbIptv') ?: '0') == '1'
+/* release signing: the Android TV app's key (tv.properties, outside the repo): one key for every Android build */
+def keyProps = new Properties()
+def keyPropsFile = new File(project.findProperty('sbKeyProps') ?: new File(System.getProperty('user.home'), 'origin-build/android/keys/tv.properties').path)
+def hasKeys = keyPropsFile.exists()
+if (hasKeys) {
+    keyPropsFile.withInputStream { keyProps.load(it) }
+}
+
+android {
+    namespace 'app.stremioorigin.phone'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.abdelrahman7gab.aiostreams.phone'
+        minSdk 24
+        targetSdk 35
+        /* the version is the TV app's (pkg/appinfo.json): one train for every platform */
+        def ver = System.getenv('SB_VERSION') ?: new groovy.json.JsonSlurper().parse(file('../../pkg/appinfo.json')).version
+        def p = ver.tokenize('.').collect { it as int }
+        versionName ver
+        versionCode p[0] * 10000 + p[1] * 100 + p[2]
+        resValue 'string', 'app_name', IPTV ? 'AIOStreams Origin IPTV' : 'AIOStreams Origin'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (hasKeys) {
+            release {
+                storeFile file(keyProps.getProperty('storeFile'))
+                storePassword keyProps.getProperty('storePassword')
+                keyAlias keyProps.getProperty('keyAlias')
+                keyPassword keyProps.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        /* the builds put on a phone by hand wear the release key too: one signature for every build, so an installed
+           test build takes the published releases through the app's own updater (Android refuses another signature) */
+        debug {
+            if (hasKeys) {
+                signingConfig signingConfigs.release
+            }
+        }
+        release {
+            minifyEnabled false
+            if (hasKeys) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    /* one APK per processor: libVLC is large, a phone only needs its own */
+    splits { abi { enable true; reset(); include 'arm64-v8a', 'armeabi-v7a'; universalApk false } }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../assets']
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+}
+
+dependencies {
+    /* the video engine: libVLC from VLC for Android (LGPL 2.1+), unmodified */
+    implementation 'org.videolan.android:libvlc-all:3.7.7'
+}

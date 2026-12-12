@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Lähetetty kehittäjälle",
+ "Crashes": "Kaatumiset",
+ "Won’t play": "Ei toistu",
+ "Buffering or slow": "Puskurointi tai hitaus",
+ "Subtitles or audio": "Tekstitykset tai ääni",
+ "Menus or navigation": "Valikot tai navigointi",
+ "Something else": "Jotain muuta",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Mikä meni vikaan? Lokisi menevät sinetöityinä kehittäjälle: vain hän voi avata ne."
+}

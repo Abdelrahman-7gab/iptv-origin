@@ -52,7 +52,7 @@ the platform owns a real editable text and sends the whole state, never individu
 5. `plat_text_end` hides the keyboard and gives focus back to SDL's surface.
 
 The app's own on-screen keyboard is not used on Android: text fields open Gboard (`plat_text_input()` returns 1).
-Passwords use `TYPE_TEXT_VARIATION_PASSWORD`, and auto-correct is off for all fields.
+Passwords use `TYPE_TEXT_VARIATION_PASSWORD`, and suggestions and auto-correct are off for all fields (`TYPE_TEXT_FLAG_NO_SUGGESTIONS`).
 
 ### Limits
 

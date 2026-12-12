@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Skickat till utvecklaren",
+ "Crashes": "Krascher",
+ "Won’t play": "Spelas inte upp",
+ "Buffering or slow": "Buffring eller långsamt",
+ "Subtitles or audio": "Undertexter eller ljud",
+ "Menus or navigation": "Menyer eller navigering",
+ "Something else": "Något annat",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Vad gick fel? Dina loggar skickas förseglade till utvecklaren: bara utvecklaren kan öppna dem."
+}

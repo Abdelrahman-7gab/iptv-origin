@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Envoyé au développeur",
+ "Crashes": "Plantages",
+ "Won’t play": "Ne se lit pas",
+ "Buffering or slow": "Mise en mémoire tampon ou lenteur",
+ "Subtitles or audio": "Sous-titres ou audio",
+ "Menus or navigation": "Menus ou navigation",
+ "Something else": "Autre chose",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Qu’est-ce qui n’a pas marché ? Vos journaux partent scellés au développeur : lui seul peut les ouvrir."
+}

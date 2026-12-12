@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Poslano razvojnom programeru",
+ "Crashes": "Rušenja",
+ "Won’t play": "Ne reproducira se",
+ "Buffering or slow": "Učitavanje ili sporost",
+ "Subtitles or audio": "Titlovi ili zvuk",
+ "Menus or navigation": "Izbornici ili navigacija",
+ "Something else": "Nešto drugo",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Što je pošlo po zlu? Vaši zapisi idu zapečaćeni razvojnom programeru: samo ih on može otvoriti."
+}

@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Надіслано розробникові",
+ "Crashes": "Збої",
+ "Won’t play": "Не відтворюється",
+ "Buffering or slow": "Буферизація або повільно",
+ "Subtitles or audio": "Субтитри або звук",
+ "Menus or navigation": "Меню або навігація",
+ "Something else": "Щось інше",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Що пішло не так? Ваші журнали надходять розробникові запечатаними: відкрити їх може лише він."
+}

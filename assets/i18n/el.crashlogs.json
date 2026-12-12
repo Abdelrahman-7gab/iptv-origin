@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Στάλθηκε στον προγραμματιστή",
+ "Crashes": "Κολλήματα",
+ "Won’t play": "Δεν παίζει",
+ "Buffering or slow": "Φόρτωση ή αργό",
+ "Subtitles or audio": "Υπότιτλοι ή ήχος",
+ "Menus or navigation": "Μενού ή πλοήγηση",
+ "Something else": "Κάτι άλλο",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Τι πήγε στραβά; Τα αρχεία καταγραφής σας πηγαίνουν σφραγισμένα στον προγραμματιστή: μόνο εκείνος μπορεί να τα ανοίξει."
+}

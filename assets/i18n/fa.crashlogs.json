@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "برای توسعه‌دهنده فرستاده شد",
+ "Crashes": "از کار افتادن",
+ "Won’t play": "پخش نمی‌شود",
+ "Buffering or slow": "بافر یا کندی",
+ "Subtitles or audio": "زیرنویس یا صدا",
+ "Menus or navigation": "منوها یا پیمایش",
+ "Something else": "چیز دیگری",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "چه مشکلی پیش آمد؟ گزارش‌های شما مهروموم‌شده برای توسعه‌دهنده فرستاده می‌شوند: فقط او می‌تواند بازشان کند."
+}

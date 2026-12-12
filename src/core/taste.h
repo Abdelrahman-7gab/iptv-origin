@@ -20,7 +20,11 @@
 #define SB_TASTE_MARKS 1    /* Love / Like / Not for me */
 #endif
 #ifndef SB_TASTE_ROW
+#ifdef SB_PHONE
+#define SB_TASTE_ROW 0      /* off on the phone: its picks need a TMDB key, which these builds do not carry (an empty row otherwise) */
+#else
 #define SB_TASTE_ROW 1      /* Discover's "For you" row (and Home's, when added) */
+#endif
 #endif
 #ifndef SB_TASTE_MORE
 #define SB_TASTE_MORE 1     /* "More like this" from the graph (else Similar as before) */

@@ -1,0 +1,10 @@
+{
+ "Sent to the developer": "Отправлено разработчику",
+ "Crashes": "Вылеты",
+ "Won’t play": "Не воспроизводится",
+ "Buffering or slow": "Буферизация или тормоза",
+ "Subtitles or audio": "Субтитры или звук",
+ "Menus or navigation": "Меню или навигация",
+ "Something else": "Что-то другое",
+ "What went wrong? Your logs go to the developer, sealed: only they can open them.": "Что пошло не так? Ваши журналы уходят разработчику запечатанными: открыть их может только он."
+}
