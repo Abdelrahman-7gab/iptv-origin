@@ -15,7 +15,7 @@ done
 [ -n "$src" ] || { echo "no Android TV APK in any release"; exit 1; }
 set -- $src; echo "using $2 from $1"
 gh release download "$1" -R $R -p "$2" -D "$T"
-want=$(gh release view "$1" -R $R --json assets --jq ".assets[]|select(.name==\"$2\")|.digest" | sed 's/^sha256://')
+want=$(gh api "repos/$R/releases/tags/$1" --jq ".assets[]|select(.name==\"$2\")|.digest" | sed 's/^sha256://')   # (gh release view gives no digest)
 got=$(shasum -a 256 "$T/$2" | cut -c1-64); [ "$want" = "$got" ] || { echo "checksum mismatch for $2"; exit 1; }
 cp "$T/$2" "$T/$F"
 gh release download "$TAG" -R $R -p SHA256SUMS -D "$T/s" 2>/dev/null || mkdir -p "$T/s"
