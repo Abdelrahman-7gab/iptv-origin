@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The formatting is rough and I'm not going to bother. Pull requests that fix it are welcome; complaints without one help neither me nor the end user.
 # Builds the AIOStreams Origin phone and tablet APKs (from stremio-origin/android-phone v1.2.1, GPL-3.0), one per processor,
-# into dist/: aiostreams-[bundled-iptv-]android-phone_<x.y.z>-<abi>.apk
+# into build/apk-phone/: iptv-origin-android-phone_<x.y.z>-<abi>.apk
 # Usage: [IPTV=1] tools/phone/apk.sh [debug|release]   (after [IPTV=1] tools/phone/build.sh arm64-v8a and armeabi-v7a)
 # Signed with the Android TV app's key (~/origin-build/android/keys/tv.properties, never in the repo).
 set -euo pipefail
@@ -16,7 +16,7 @@ TASK="assemble$(tr '[:lower:]' '[:upper:]' <<< "${MODE:0:1}")${MODE:1}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 PHONE="$ROOT/android-phone"
-IPTV="${IPTV:-0}"; NAME=aiostreams-android-phone; BSUF=""; [ "$IPTV" = 1 ] && { NAME=aiostreams-bundled-iptv-android-phone; BSUF="-iptv"; }
+IPTV="${IPTV:-1}"; NAME=iptv-origin-android-phone; BSUF="-iptv"   # (IPTV Origin: always the IPTV build)
 KEYS="${ATV_KEYS:-$HOME/origin-build/android/keys}"
 PROPS="$KEYS/tv.properties"
 
@@ -77,7 +77,7 @@ VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["v
 OUTDIR="$PHONE/app/build/outputs/apk/$MODE"
 # one APK per processor (libVLC is large): 64-bit phones take arm64-v8a, older ones armeabi-v7a
 GITREV=$(git -C "$ROOT" rev-parse --short=10 HEAD 2>/dev/null || echo unknown)$(git -C "$ROOT" diff --quiet HEAD -- src 2>/dev/null || echo "+$(git -C "$ROOT" diff HEAD -- src | shasum | cut -c1-6)")   # (uncommitted changes: their own fingerprint, so each test build keeps its own debug copy)
-for ABI in arm64-v8a armeabi-v7a; do D="$ROOT/build/apk-phone/dbg/$GITREV/$ABI"; mkdir -p "$D"; for f in libmain.dbg.so libsbengine.dbg.so; do [ -f "$ROOT/build/phone-$ABI$BSUF/$f" ] && cp "$ROOT/build/phone-$ABI/$f" "$D/"; done; done   # (a crash report's addresses, named with these: llvm-addr2line -fCe)
+for ABI in arm64-v8a armeabi-v7a; do D="$ROOT/build/apk-phone/dbg/$GITREV/$ABI"; mkdir -p "$D"; for f in libmain.dbg.so libsbengine.dbg.so; do [ -f "$ROOT/build/phone-$ABI$BSUF/$f" ] && cp "$ROOT/build/phone-$ABI$BSUF/$f" "$D/"; done; done   # (a crash report's addresses, named with these: llvm-addr2line -fCe)
 [ "$MODE" = release ] && { R="$ROOT/build/apk-phone/dbg/release-$VERSION-$GITREV"; mkdir -p "$R"; cp -R "$ROOT/build/apk-phone/dbg/$GITREV/." "$R/"; }   # (a release's debug files kept apart, never pruned: a user's crash report names its code from them)
 ls -dt "$ROOT"/build/apk-phone/dbg/*/ 2>/dev/null | grep -v '/release-' | tail -n +6 | while read -r d; do rm -rf "${d:?}"; done   # (the newest 5 test builds' debug files kept: each is ~185 MB, and they filled the disk twice)
 SUF="-$MODE"; [ "$MODE" = release ] && SUF=""; n=0   # (a release: the very name the app's updater looks for, core/update.c)

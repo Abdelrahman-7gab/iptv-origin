@@ -55,6 +55,6 @@ void splash_draw(void) {
     if (!tx) img_urgent(u, 400, 400); 
     if (tx) { gfx_opacity_push(k); gfx_image(tx, cx - S / 2, cy - S / 2, S, S, 0, WHITE_A(255), 0, 0, 1, 1); gfx_opacity_pop(); } }
   gfx_scale_pop();
-  gfx_opacity_push(kt); text_draw("AIOStreams Origin", cx, cy + S / 2 + 30 + 8 * (1 - kt), 44, 700, WHITE_A(240), 2 - 2 * kt, 0, ALIGN_CENTER); gfx_opacity_pop();
+  gfx_opacity_push(kt); text_draw(SB_IPTVONLY ? "IPTV Origin" : "AIOStreams", cx, cy + S / 2 + 30 + 8 * (1 - kt), 44, 700, WHITE_A(240), 2 - 2 * kt, 0, ALIGN_CENTER); gfx_opacity_pop();
   gfx_opacity_pop();
 }

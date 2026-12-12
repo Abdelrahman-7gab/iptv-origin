@@ -53,3 +53,22 @@ for d, n in (('mipmap-xhdpi', 96), ('mipmap-xxhdpi', 144), ('mipmap-xxxhdpi', 19
 png(os.path.join(A, 'drawable-nodpi/channel_logo.png'), mark(320))
 for d, w, h in (('drawable-xhdpi', 640, 360), ('drawable-xxhdpi', 960, 540)):
     b = canvas(w, h, DARK, DEEP); m = h * 2 // 3; paste(b, mark(m, 3), (w - m) // 2, (h - m) // 2); png(os.path.join(A, d, 'banner.png'), b)
+# Android phone: adaptive icon (orange background, the white ring as the foreground and the themed icon), legacy icons, the splash mark
+P = os.path.join(ROOT, 'android-phone/app/src/main/res')
+def ring(n, k=2 / 3, ss=4):  # the white ring and dot alone, scaled to the adaptive icon's visible part
+    px = []
+    for j in range(n):
+        row = []
+        for i in range(n):
+            a = 0
+            for sa in range(ss):
+                for sb in range(ss):
+                    r = math.hypot((i + (sa + .5) / ss) / n - .5, (j + (sb + .5) / ss) / n - .5) / k
+                    a += abs(r - .25) <= .055 or r <= .085
+            row.append((255, 255, 255, 255 * a // (ss * ss)))
+        px.append(row)
+    return px
+fg = ring(432); png(os.path.join(P, 'drawable-nodpi/ic_launcher_fg.png'), fg); png(os.path.join(P, 'drawable-nodpi/ic_launcher_mono.png'), fg)
+for d, n in (('mipmap-mdpi', 48), ('mipmap-hdpi', 72), ('mipmap-xhdpi', 96), ('mipmap-xxhdpi', 144), ('mipmap-xxxhdpi', 192)):
+    m = mark(n); png(os.path.join(P, d, 'ic_launcher.png'), m); png(os.path.join(P, d, 'ic_launcher_round.png'), m)
+sp = [[(0, 0, 0, 0)] * 288 for _ in range(288)]; sm = mark(192); [sp[48 + j].__setitem__(slice(48, 240), sm[j]) for j in range(192)]; png(os.path.join(P, 'drawable-nodpi/splash_mark.png'), sp)

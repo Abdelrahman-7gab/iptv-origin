@@ -109,7 +109,7 @@ static float row_base(float y, const char *icon, uint32_t tint, const char *labe
 static void nav_row(float y, const char *icon, uint32_t tint, const char *label, const char *sub, int page) { rres = 80; row_base(y, icon, tint, label, sub, RH); icon_draw("ph_chev", gx + gw - 26 - 32, y + RH / 2 - 16, 32, WHITE_A(100)); hit_act(gx, y, gw, RH, page_act, page, 0); }
 /* a switch: the key holds "true" / "false" */
 static const char *swKeys[16]; static int nsw;
-static void sw_act(int i, int b) { (void)b; const char *k = swKeys[i]; int def = strcmp(k, "nerdStats") != 0 && strcmp(k, "dlWifi") != 0 && strcmp(k, "seekPreviewsTorrent") != 0 && strcmp(k, "autoPlayFirst") != 0; /* (the ones off unless switched on) */ store_set(k, store_bool(k, def) ? "false" : "true"); if (!strcmp(k, "bingeWatch")) store_set("enableNextVideo", store_get(k, "true")); /* (as the TVs' settings: the player reads both, AIOStreams keeps bingeWatch) */ if (!strcmp(k, "accent")) accent_apply(); if (!strcmp(k, "dlHdr")) store_set("dlQuality", "custom");
+static void sw_act(int i, int b) { (void)b; const char *k = swKeys[i]; int def = strcmp(k, "nerdStats") != 0 && strcmp(k, "dlWifi") != 0 && strcmp(k, "seekPreviewsTorrent") != 0 && (SB_IPTVONLY || strcmp(k, "autoPlayFirst") != 0); /* (the ones off unless switched on) */ store_set(k, store_bool(k, def) ? "false" : "true"); if (!strcmp(k, "bingeWatch")) store_set("enableNextVideo", store_get(k, "true")); /* (as the TVs' settings: the player reads both, AIOStreams keeps bingeWatch) */ if (!strcmp(k, "accent")) accent_apply(); if (!strcmp(k, "dlHdr")) store_set("dlQuality", "custom");
   if (!strcmp(k, "traktRows") || !strcmp(k, "traktMarks") || !strcmp(k, "traktCw")) board_invalidate(); } /* (Trakt's rows, marks and pauses come and go on Home) */
 static void sw_row(float y, const char *label, const char *sub, const char *key, int def) { rres = 124; row_base(y, NULL, 0, label, sub, RH); switch_draw(gx + gw - 26 - 82, y + RH / 2 - 23, store_bool(key, def)); if (nsw < 16) { swKeys[nsw] = key; hit_act(gx, y, gw, RH, sw_act, nsw, 0); nsw++; } }
 /* a choice among options: a sheet */
@@ -554,7 +554,15 @@ static float rows_page(float y) {
 
 static float main_list(float y) {
       const cJSON *u = store_node("user"); int in = sb_signed_in(); (void)u;
-      if (in) { y += head(y, "AIOStreams"); grp(y, 1 + (SB_IPTV + 0)); /* (who is watching, first: the server's profiles, as at sign-in) */
+#if SB_IPTVONLY
+      if (in) { y += head(y, "IPTV"); grp(y, 1); /* (IPTV Origin: the provider, no server or profiles) */
+        { IptvConf c; int has = iptv_conf_get(&c); memset(&c, 0, sizeof c); act_row(y, "wn_live", TINT_TEAL, T("IPTV provider"), has ? T("Set up") : T("Not set up yet"), aio_act, 1); y += RH; }
+        y = grp_end(); }
+      if (0) {
+#else
+      if (in) {
+#endif
+        y += head(y, "AIOStreams"); grp(y, 1 + (SB_IPTV + 0)); /* (who is watching, first: the server's profiles, as at sign-in) */
         act_row(y, "wn_people", TINT_PURPLE, T("Switch profile"), AIO.user_name, aio_act, 0); y += RH;
 #if SB_IPTV
         { IptvConf c; int has = iptv_conf_get(&c); memset(&c, 0, sizeof c); act_row(y, "wn_live", TINT_TEAL, "IPTV", has ? T("Set up") : T("Not set up yet"), aio_act, 1); y += RH; }
@@ -571,7 +579,7 @@ static float main_list(float y) {
       { const char *av = update_avail(); nav_row(y, "st_about", av ? TINT_GREEN : TINT_GREY, T("About"), av ? T1("Version {v} is available", "v", av) : T("Version, updates, logs and support"), P_ABOUT); if (av) gfx_circle(gx + gw - 26 - 32 - 22, y + RH / 2, 8, RGB(0x34, 0xc7, 0x59)); } /* (a newer version out: its green dot, beside the row that installs it) */
       y = grp_end();
       /* the account at the foot: the address, and on its right the way out (or in) */
-      { grp(y, 1); char em[700]; if (in) { const char *h = strstr(AIO.base, "://"); snprintf(em, sizeof em, "%s \xc2\xb7 %s", AIO.user_name, h ? h + 3 : AIO.base); } else snprintf(em, sizeof em, "%s", T("Not signed in")); /* (who, on which server) */ float x = gx + 26; icon_draw("st_user", x, y + RH / 2 - 22, 44, WHITE_A(215));
+      { grp(y, 1); char em[700]; if (in && SB_IPTVONLY) snprintf(em, sizeof em, "%s", sb_user_email()); /* (IPTV Origin: the kind of provider; never its address) */ else if (in) { const char *h = strstr(AIO.base, "://"); snprintf(em, sizeof em, "%s \xc2\xb7 %s", AIO.user_name, h ? h + 3 : AIO.base); } else snprintf(em, sizeof em, "%s", T("Not signed in")); /* (who, on which server) */ float x = gx + 26; icon_draw("st_user", x, y + RH / 2 - 22, 44, WHITE_A(215));
         text_draw(em, x + 70, y + RH / 2 - text_line_height(F_BODY) / 2.0f, F_BODY, 700, TXT, 0, gw - 26 - 80 - 110, ALIGN_START);
         float bx = gx + gw - 26 - 34, by = y + RH / 2, pk = press_k(bx - 40, by - 40, 80, 80); gfx_circle(bx, by, 34, in ? col_alpha(RGB(0xe5, 0x48, 0x48) | 0xff000000u, 0.2f + 0.2f * pk) : col_alpha(ACC, 0.35f + 0.2f * pk));
         icon_draw(in ? "st_out" : "ph_chev", bx - 20, by - 20, 40, in ? RGB(0xf0, 0x7a, 0x7a) : WHITE_A(240)); hit_act(bx - 44, by - 44, 88, 88, logout_act, 0, 0); y = grp_end(); }
@@ -607,7 +615,7 @@ static float page_body(int pg, float y, const char **titleOut) { const char *tit
     case P_MAIN: y = main_list(y);
       break;
     case P_PLAY: title = T("Playback"); {
-      grp(y, 1); sw_row(y, T("Auto-play the first version"), T("Play starts the first version in your AIOStreams order"), "autoPlayFirst", 0); y = grp_end(); /* (AIOStreams' setting: core/aioprefs.c keeps it in step with the server) */
+      grp(y, 1); sw_row(y, SB_IPTVONLY ? T("Auto-play the first source") : T("Auto-play the first version"), SB_IPTVONLY ? T("Play starts the first source straight away. Hold OK on Play to choose one") : T("Play starts the first version in your AIOStreams order"), "autoPlayFirst", SB_IPTVONLY); y = grp_end(); /* (AIOStreams' setting: core/aioprefs.c keeps it in step with the server) */
       int pv = prev_available() || getenv("SB_PVFAKE"); /* (the seek previews: only where this app carries their decoder) */
       int pvt = pv && store_bool("seekPreviews", 1); /* (its torrent switch: a part of it, opening under it while it is on) */
       static Tween tsub, tlim; static int tSeen; int limOn = pvt && store_bool("seekPreviewsTorrent", 0); if (!tSeen) { tSeen = 1; tween_set(&tsub, pvt); tween_set(&tlim, limOn); }

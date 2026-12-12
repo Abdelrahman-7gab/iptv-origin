@@ -46,8 +46,8 @@ static void share_start(void) {
   shareH = sh; fprintf(stderr, "[net] libcurl %s (%s): one cache of TLS sessions and DNS%s for every thread\n", vs, ssl, conn ? ", and of connections," : "");
 }
 static char caPath[1024];
-/* "AIOStreams-webOS/1.0.0 (webOS; native)": the running version, the platform it runs on */
-static const char *ua(void) { static char u[96]; if (!u[0]) { const char *d = plat_device_name(); snprintf(u, sizeof u, "AIOStreams-webOS/%s (%s; native)", update_current(), strstr(d, "webOS") ? "webOS" :
+/* "IPTVOrigin-webOS/1.0.0 (webOS; native)": the running version, the platform it runs on */
+static const char *ua(void) { static char u[96]; if (!u[0]) { const char *d = plat_device_name(); snprintf(u, sizeof u, "IPTVOrigin-webOS/%s (%s; native)", update_current(), strstr(d, "webOS") ? "webOS" :
 #ifdef SB_PHONE
     strstr(d, "Android") ? "Android" :
 #else
@@ -512,7 +512,7 @@ int net_pipe_sync_ct(const char *url, const char *headers, int head, NetHdrSink 
   f_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, pipe_poll); f_easy_setopt(c, CURLOPT_XFERINFODATA, &x); f_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
   f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 8L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, connectMs > 0 ? connectMs : 10000L); f_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L); f_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, (long)(stallSec > 0 ? stallSec : 60));
-  f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) AIOStreams-webOS"); /* a User-Agent among the headers replaces it */
+  f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) IPTVOrigin-webOS"); /* a User-Agent among the headers replaces it */
   if (head) f_easy_setopt(c, CURLOPT_NOBODY, 1L);
   if (sl) f_easy_setopt(c, CURLOPT_HTTPHEADER, sl);
   if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath); tls_prefs(c);
@@ -541,7 +541,7 @@ void net_probe(const char *tag, const char *url) {
     CURL *c = f_easy_init(); if (!c) return; ProbeHead h; memset(&h, 0, sizeof h); struct curl_slist *pin = NULL; char e[300];
     if (!lit && !sys && (c1 || c8)) { snprintf(e, sizeof e, "%s:%d:%s", host, port, c1 ? ip1 : ip8); pin = f_slist_append(NULL, e); f_easy_setopt(c, CURLOPT_RESOLVE, pin); }
     f_easy_setopt(c, CURLOPT_URL, cur); f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L); f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 5000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, 12000L);
-    f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) AIOStreams-webOS"); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, probe_head); f_easy_setopt(c, CURLOPT_WRITEDATA, &h); if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath);
+    f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) IPTVOrigin-webOS"); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, probe_head); f_easy_setopt(c, CURLOPT_WRITEDATA, &h); if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath);
     double t0 = SDL_GetTicks(); CURLcode rc = f_easy_perform(c); long code = 0; char *loc = NULL; f_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code); f_easy_getinfo(c, CURLINFO_REDIRECT_URL, &loc);
     fprintf(stderr, "[probe] %s hop %d: %s, %s, port %d · this TV's lookup %s · 1.1.1.1 %s · 8.8.8.8 %s%s · %s %ld, %s (%.0f ms)\n", tag, hop, !strncmp(cur, "https", 5) ? "https" : "http",
             lit ? "an IP address" : "a name", port, lit ? "-" : sys ? "found" : "FAILED", lit ? "-" : c1 ? "found" : "no", lit ? "-" : c8 ? "found" : "no", pin ? " · asked at 1.1.1.1's address" : "",
@@ -586,7 +586,7 @@ static int range_once(NetRange *h, const char *url, long long start, long len, u
   f_easy_setopt(c, CURLOPT_WRITEFUNCTION, range_data); f_easy_setopt(c, CURLOPT_WRITEDATA, &r);
   f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 5L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 8000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);
-  f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) AIOStreams-webOS"); f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L);
+  f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) IPTVOrigin-webOS"); f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L);
   if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath); tls_prefs(c);
   CURLcode rc = f_easy_perform(c); if (pin) { f_easy_setopt(c, CURLOPT_RESOLVE, (struct curl_slist *)NULL); f_slist_free_all(pin); } /* (a kept-alive handle: no list left behind it) */ log_fail(rc, url);
   if (httpStatus) *httpStatus = r.status;
@@ -644,7 +644,7 @@ int net_range_multi(NetRange *h, const char *url, const long long *st, const lon
     f_easy_setopt(c, CURLOPT_URL, direct ? h->eff : url); f_easy_setopt(c, CURLOPT_RANGE, rg); struct curl_slist *pin = ts_pin(c, url);
     f_easy_setopt(c, CURLOPT_HEADERFUNCTION, multi_hdr); f_easy_setopt(c, CURLOPT_HEADERDATA, &m); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, multi_data); f_easy_setopt(c, CURLOPT_WRITEDATA, &m);
     f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 5L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L); f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 8000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);
-    f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) AIOStreams-webOS"); f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L); if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath); tls_prefs(c);
+    f_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (Web0S; Linux) IPTVOrigin-webOS"); f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L); if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath); tls_prefs(c);
     CURLcode rc = f_easy_perform(c); if (pin) { f_easy_setopt(c, CURLOPT_RESOLVE, (struct curl_slist *)NULL); f_slist_free_all(pin); }
     if (httpStatus) *httpStatus = m.status;
     if (direct && !pass && ((rc != CURLE_OK && !(rc == CURLE_WRITE_ERROR && m.status == 200)) || (m.status >= 400 && m.status != 416 && m.status != 429))) { free(m.buf); led_drop(url); free(h->eff); h->eff = NULL; direct = 0; continue; } /* (where the link led stopped answering: through the link again) */

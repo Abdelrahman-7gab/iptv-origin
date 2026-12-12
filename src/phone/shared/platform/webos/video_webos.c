@@ -38,7 +38,7 @@
 #include <time.h>
 
 #ifndef SB_APP_ID
-#define SB_APP_ID "io.github.abdelrahman7gab.nativeaio"
+#define SB_APP_ID "io.github.abdelrahman7gab.iptvorigin"
 #endif
 
 typedef struct LSHandle LSHandle; typedef struct LSMessage LSMessage;

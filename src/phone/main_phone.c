@@ -299,14 +299,14 @@ int main(int argc, char **argv) {
 #endif
     fprintf(stderr, "[start] %d MB of RAM, drawing size %s%s\n", memMb, light ? "720p light" : "full", ""); }
   crashrep_stage("window"); /* (where a start that never comes up stopped: the next start reports it) */
-  SDL_Window *win = SDL_CreateWindow("AIOStreams Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
+  SDL_Window *win = SDL_CreateWindow(SB_IPTVONLY ? "IPTV Origin" : "AIOStreams Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
   SDL_GLContext ctx = win ? SDL_GL_CreateContext(win) : NULL;
   /* a TV that refuses the surface asked for gets plainer ones (8-bit colour with alpha, then 16-bit), as apps known to
      start on the oldest sets do; a TV that takes the first never comes here */
   for (int i = 0; !ctx && i < 2; i++) {
     fprintf(stderr, "[start] surface refused (%s): trying %s\n", SDL_GetError(), i ? "RGB565" : "RGBA8888, nothing else");
     if (win) SDL_DestroyWindow(win);
-    gl_config(i ? 2 : 0); win = SDL_CreateWindow("AIOStreams Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags); ctx = win ? SDL_GL_CreateContext(win) : NULL;
+    gl_config(i ? 2 : 0); win = SDL_CreateWindow(SB_IPTVONLY ? "IPTV Origin" : "AIOStreams Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags); ctx = win ? SDL_GL_CreateContext(win) : NULL;
   }
 #ifdef SB_MAC
   if (win && getenv("SB_SHOW")) { SDL_ShowWindow(win); SDL_RaiseWindow(win); } /* (started from a terminal it could stay behind, a Dock icon with no window in view) */

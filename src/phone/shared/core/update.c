@@ -25,7 +25,9 @@
 #include <unistd.h>
 /* each build looks for its own file in a release: <prefix><x.y.z><tail> (tools/release-all.sh names them) */
 #if defined(SB_PHONE)
-#if SB_IPTV
+#if SB_IPTVONLY
+#define SB_PKG_PREFIX "iptv-origin-android-phone_" /* IPTV Origin on phones and tablets: iptv-origin-android-phone_<x.y.z>-arm64-v8a.apk */
+#elif SB_IPTV
 #define SB_PKG_PREFIX "aiostreams-bundled-iptv-android-phone_" /* Android phones and tablets, the Bundled IPTV build */
 #else
 #define SB_PKG_PREFIX "aiostreams-android-phone_"
@@ -39,23 +41,23 @@
 #endif
 #define SB_PKG_TAIL ".apk"
 #elif SB_IPTV
-#define SB_PKG_TAIL "-iptv_arm.ipk" /* the IPTV build's package: <appid>_<x.y.z>-bundled-iptv_arm.ipk (0.3.x: -iptv_arm.ipk), beside the plain one in the same release */
-#define SB_PKG_TAIL_END 1           /* (the name's end is enough: any -...-iptv_arm.ipk) */
+#define SB_PKG_TAIL "-iptv_arm.ipk"
+#define SB_PKG_TAIL_END 1
 #else
 #define SB_PKG_TAIL "_arm.ipk"
-#define SB_PKG_OTHER "iptv"         /* (the plain build never takes a name with iptv in it) */
+#define SB_PKG_OTHER "iptv"
 #endif
 #ifndef SB_APP_ID
-#define SB_APP_ID "io.github.abdelrahman7gab.nativeaio"
+#define SB_APP_ID "io.github.abdelrahman7gab.iptvorigin"
 #endif
 #ifndef SB_PKG_PREFIX
 #define SB_PKG_PREFIX SB_APP_ID "_"
 #endif
 
 /* this fork's own GitHub releases (same format as stremio-origin's: <appid>_<x.y.z>_arm.ipk assets with a sha256 digest),
-   asked by the repository's number (Abdelrahman-7gab/aiostreams-origin): the address stays right through any rename;
+   asked by the repository's number (Abdelrahman-7gab/iptv-origin): the address stays right through any rename;
    no manifest fallback (stremio-origin's Homebrew listing is not ours): SB_UPD_MAN can still name one for development */
-#define UPD_GH "https://api.github.com/repositories/1492984995/releases?per_page=8"
+#define UPD_GH "https://api.github.com/repositories/1493702528/releases?per_page=8"
 typedef struct { char ver[24], url[512], sha[72]; char notes[5][256]; int nnotes; } Rel;
 static struct {
   char cur[24], appinfo[1200]; int read; Rel avail; int has, state; char msg[240]; unsigned serial;

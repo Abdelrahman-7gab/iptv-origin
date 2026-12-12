@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- the app icon's background: the disc's own purple (a launcher that shows the background alone shows the app's colour, never black) -->
 <resources>
-    <color name="ic_launcher_bg">#000000</color>
+    <color name="ic_launcher_bg">#FF6A2B</color>
 </resources>

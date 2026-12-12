@@ -236,7 +236,11 @@ static Db *fetch(const IptvConf *c, char *err, size_t ecap, int series) { /* ser
 /* the lists changed: the addon's manifest again (its catalogs follow the categories), the channels, Home */
 static void on_synced(int changed, void *ud) { (void)ud; live_refresh(1); board_invalidate();
 #if SB_IPTVONLY
+#ifdef SB_PHONE
+  if (changed > 0) app_refresh_boards(); /* (the phone's Home: its rows made again in place) */
+#else
   if (changed > 0) { extern void board_addons_changed(void), board_refresh_current(void); board_addons_changed(); board_refresh_current(); } /* (IPTV Origin: the groups are the rows: Movies and Series made again with them) */
+#endif
 #endif
 }
 static void changed_main(void) { sb_sync_addons(on_synced, NULL); }

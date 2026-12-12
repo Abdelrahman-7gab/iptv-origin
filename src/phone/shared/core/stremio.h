@@ -3,6 +3,9 @@
    Results come back on the main thread through callbacks. */
 #ifndef SB_STREMIO_H
 #define SB_STREMIO_H
+#ifndef SB_IPTVONLY
+#define SB_IPTVONLY 0 /* IPTV Origin (tools/build.sh): the on-TV IPTV addon only; tabs Series, Movies, Live TV */
+#endif
 #include "cJSON.h"
 
 /* the longest title id and video id kept (#81: an addon's 64-character event id lost its last character in 64 bytes,

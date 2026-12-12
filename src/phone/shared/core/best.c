@@ -19,6 +19,7 @@
 #include "core/store.h"
 #include "platform/plat.h"
 #include "core/aioprefs.h"
+#include "core/stremio.h"
 #include <pthread.h>
 #include <time.h>
 #include <SDL2/SDL.h>
@@ -385,7 +386,7 @@ const Stream *best_pick(const Stream *const *list, int n, double durMin, const T
 int best_dts_mode(void) { return 0; } /* the scoring test: Auto, as the web app scores */
 #endif
 #ifndef SB_BEST_PURE
-int best_on(void) { return !strcmp(store_get("autoPlayFirst", "false"), "true"); } /* AIOStreams' "Auto-play the first version" (core/aioprefs.c keeps it in step with the server); the speed-test "autoBest" is gone */
+int best_on(void) { return !strcmp(store_get("autoPlayFirst", SB_IPTVONLY ? "true" : "false"), "true"); } /* (IPTV Origin: on by default, kept on this TV only) */ /* AIOStreams' "Auto-play the first version" (core/aioprefs.c keeps it in step with the server); the speed-test "autoBest" is gone */
 int best_dur(const cJSON *meta, const char *type) {
   const cJSON *rt = meta ? cJSON_GetObjectItemCaseSensitive(meta, "runtime") : NULL; char b[64] = "";
   if (cJSON_IsString(rt) && rt->valuestring) snprintf(b, sizeof b, "%s", rt->valuestring); else if (cJSON_IsNumber(rt)) snprintf(b, sizeof b, "%g", rt->valuedouble);

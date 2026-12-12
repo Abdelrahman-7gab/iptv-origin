@@ -29,6 +29,13 @@ Unofficial, and not affiliated with Stremio, Stremio Origin, AIOStreams or LG.
 Get the latest `io.github.abdelrahman7gab.iptvorigin_<version>_arm.ipk` from the
 [releases page](https://github.com/Abdelrahman-7gab/iptv-origin/releases/latest) and install it as below.
 
+## Android phones and tablets
+Get `iptv-origin-android-phone_<version>-arm64-v8a.apk` from the same releases page (use `-armeabi-v7a` on an older
+32-bit phone), open it on the phone and allow installing from your browser or file manager. Sign in with your
+provider as on the TV. Home has a Live TV row and a row for each provider category, with Series and Movies filters,
+and Search splits its results into Movies, Series and Live TV. The phone app is built on stremio-origin's
+[android-phone](https://github.com/stremio-origin/android-phone) app (GPL-3.0), by way of AIOStreams Origin.
+
 ## Install on your TV
 You need an LG account and the TV in Developer Mode:
 1. On the TV, install **Developer Mode** from the LG Content Store and sign in with your LG account.

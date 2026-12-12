@@ -19,7 +19,7 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.abdelrahman7gab.aiostreams.phone'
+        applicationId 'io.github.abdelrahman7gab.iptvorigin.phone'
         minSdk 24
         targetSdk 35
         /* the version is the TV app's (pkg/appinfo.json): one train for every platform */
@@ -27,7 +27,7 @@ android {
         def p = ver.tokenize('.').collect { it as int }
         versionName ver
         versionCode p[0] * 10000 + p[1] * 100 + p[2]
-        resValue 'string', 'app_name', IPTV ? 'AIOStreams Origin IPTV' : 'AIOStreams Origin'
+        resValue 'string', 'app_name', 'IPTV Origin'
     }
 
     compileOptions {
