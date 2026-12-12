@@ -15,7 +15,8 @@ int pplat_open_external(const char *url, const char *title) { fprintf(stderr, "[
 void pplat_multicast(int on) { (void)on; }
 int pplat_progress(char *key, int cap, double *pos, double *dur, int *state) { (void)key; (void)cap; (void)pos; (void)dur; (void)state; return 0; }
 int pplat_open_url(const char *url) { fprintf(stderr, "[open] %s\n", url); return 1; }
-float pplat_keyboard(void) { return 0; }
+#include <SDL.h>
+float pplat_keyboard(void) { const char *k = getenv("SB_KB"); return k && SDL_IsTextInputActive() ? (float)atof(k) : 0; } /* (development: SB_KB=<pixels>, a keyboard that height while typing) */
 float pplat_brightness(float set) { return set >= 0 ? set : 0.5f; }
 float pplat_volume(float set) { return set >= 0 ? set : 0.5f; }
 void pplat_haptic(void) {}

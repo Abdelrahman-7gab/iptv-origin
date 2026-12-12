@@ -87,9 +87,10 @@ float row_draw(const char *title, const ItemList *l, int wide, float y, Scroll *
   return top + ch + 36;
 }
 
+int ph_search_on(void); /* (s_pages.c: Search open as a layer over a page) */
 float poster_grid(const ItemList *l, float y, HitFn focus, int tag, int focusedIdx) {
   int cols = SB_W >= 1300 ? 6 : SB_W >= 1050 ? 5 : SB_W >= 860 ? 4 : 3; if (ph_tabw()) { int c = (int)((SB_W - 2 * PAD + 14) / (220 + 14) + 0.5f); cols = c > cols ? c : cols; } /* (a tablet sideways: posters of about 220, as many as fit) */ float gap = 14, w = (SB_W - 2 * PAD - gap * (cols - 1)) / cols, h = w * 1.5f; /* more across on a wider screen */
-  float nh = SCR == SCR_SEARCH ? 10 + text_line_height(F_SMALL) + 6 : 0; /* Search: each title's name under its poster */
+  float nh = SCR == SCR_SEARCH || ph_search_on() ? 10 + text_line_height(F_SMALL) + 6 : 0; /* Search: each title's name under its poster */
   float shift = 0; int lib = SCR == SCR_LIB; for (int i = 0; i < l->n; i++) { float lk = lib ? leave_k(&l->items[i], 1) : 0, f = i - shift; shift += lk; /* (a card going: the ones after slide back a place, along the grid) */
     int c0 = (int)floorf(f); float fr = f - c0; float x0 = PAD + (c0 % cols) * (w + gap), y0 = y + (c0 / cols) * (h + gap + nh), x1 = PAD + ((c0 + 1) % cols) * (w + gap), y1 = y + ((c0 + 1) / cols) * (h + gap + nh);
     float x = x0 + (x1 - x0) * fr, yy = y0 + (y1 - y0) * fr;
