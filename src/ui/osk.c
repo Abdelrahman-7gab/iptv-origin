@@ -36,7 +36,7 @@ int osk_key(Osk *k, int key, char *buf, size_t cap) {
   else if (key == K_UP) { if (k->r > 0) { int fx = (int)(key_x(k->r, k->c) + key_w(k->r, k->c) / 2); k->r--; k->c = fx / (int)(KW + GAP); if (k->c >= ncols(k->r)) k->c = ncols(k->r) - 1; } else return 0; }
   else if (key == K_DOWN) { if (k->r < 4) { int fx = (int)(key_x(k->r, k->c) + key_w(k->r, k->c) / 2); k->r++; if (k->r == 4) { k->c = 0; for (int i = 0; i < 4; i++) if (fx >= key_x(4, i)) k->c = i; } else if (k->c >= ncols(k->r)) k->c = ncols(k->r) - 1; } }
   else if (key == K_OK) { int at = osk_caret(k, buf);
-    if (k->r < 4) { ins(k, buf, cap, key_ch(k, k->r, k->c)); k->shift = 0; }
+    if (k->r < 4) { ins(k, buf, cap, key_ch(k, k->r, k->c)); } /* (Shift stays on until pressed again: a toggle, like Caps Lock) */
     else if (k->c == B_SHIFT) k->shift = !k->shift; else if (k->c == B_LEFT) step(k, buf, -1); else if (k->c == B_RIGHT) step(k, buf, 1);
     else if (k->c == B_SPACE) { if (at && buf[at - 1] != ' ') ins(k, buf, cap, ' '); }
     else if (k->c == B_DEL) del(k, buf); else if (k->c == B_TV) return 3;

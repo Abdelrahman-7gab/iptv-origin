@@ -493,6 +493,7 @@ int main(int argc, char **argv) {
       if (!strncmp(o, "detail:", 7)) { const char *c = strchr(o + 7, ':'); if (c) { snprintf(dp.it.type, sizeof dp.it.type, "%.*s", (int)(c - o - 7), o + 7); snprintf(dp.it.id, sizeof dp.it.id, "%s", c + 1); app_go(SCR_DETAIL, &dp, 0); } }
       else if (!strncmp(o, "coll:", 5)) { snprintf(dp.it.type, sizeof dp.it.type, "collection"); snprintf(dp.it.id, sizeof dp.it.id, "%s", o); app_go(SCR_SIM, &dp, 0); }
       else if (!strcmp(o, "lib")) app_go(SCR_LIB, NULL, 0);
+      else if (!strcmp(o, "hub")) { extern void hub_open(int, const char *); hub_open(0, NULL); } /* (the Live channels) */
       else if (!strcmp(o, "logs")) { extern void logcard_show(void); logcard_show(); } /* (the Share logs card) */
       else if (!strncmp(o, "settings:", 9)) { extern void settings_dev_open(const char *spec); app_go(SCR_SET, NULL, 0); settings_dev_open(o + 9); }
       else if (!strncmp(o, "search:", 7)) { extern void search_dev_query(const char *q); app_go(SCR_SEARCH, NULL, 0); search_dev_query(o + 7); }
