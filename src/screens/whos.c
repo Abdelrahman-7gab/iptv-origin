@@ -78,7 +78,7 @@ static void set_mode(int m) { if (W.mode != m) { W.prev = W.mode; W.mode = m; W.
 static float xf_t(void) { return ease_apply(EASE_CSS_EASE, clampf((float)((app_now() - W.modeAt) / XF), 0, 1)); }
 static float fa(Tween *t, int on) { tween_to(t, on ? 1.0f : 0.0f, on ? 0.16f : 0.22f, EASE_OUT); tween_tick(t, app_dt()); return t->v; } /* (a focus, in place: in quickly, out a touch slower) */
 /* ---- opening, closing ---- */
-static void start_text(int on) { if (plat_text_input()) { if (on) SDL_StartTextInput(); else SDL_StopTextInput(); } else if (on) osk_open(&W.osk); else osk_close(&W.osk); W.typing = on; }
+static void start_text(int on) { if (plat_text_input()) { if (on) plat_text_begin(W.name, 0); else plat_text_end(); } else if (on) osk_open(&W.osk); else osk_close(&W.osk); W.typing = on; }
 static void open_page(int mode) {
   if (!W.open) { memset(&W.grow, 0, sizeof W.grow); W.openAt = app_now(); tween_set(&W.in, 0); orbs_place(&W.co, 0, 1.8f); uint32_t g = face_glow(0, profiles_at(0)->pal); W.glow[0] = (g >> 16) & 255; W.glow[1] = (g >> 8) & 255; W.glow[2] = g & 255; }
   W.open = 1; W.closing = 0; W.choosing = 0; W.mode = W.prev = mode; W.modeAt = 0; W.holding = 0; tween_to(&W.in, 1, 0.45f, EASE_OUT); tween_set(&W.modeK, 0); tween_to(&W.modeK, 1, 0.4f, EASE_OUT);
@@ -189,7 +189,7 @@ static int key(int k) {
       if (k == K_BACK || (k == K_OK && osk_at_done(&W.osk) && empty)) { if (W.isNew) edit_back(); else { start_text(0); const Profile *p = profiles_get(W.edId); if (p) snprintf(W.name, sizeof W.name, "%s", p->name); } return 1; }
       if (k == K_OK && W.osk.r < 4 && cps(W.name) >= PROF_NAME_MAX) { nudge_start(&W.nudge, K_RIGHT); return 1; } /* (8 characters at most) */
       if (osk_key(&W.osk, k, W.name, 61) == 2) name_done(); return 1; }
-    if (W.typing) { if (k == K_OK) name_done();
+    if (W.typing) { if (k == K_OK || k == K_DOWN) name_done(); /* (Down: Android's Back with its keyboard away, docs/TEXT_INPUT.md) */
       else if (k == K_BACK) { size_t n = strlen(W.name); if (n) { n--; while (n && (W.name[n] & 0xc0) == 0x80) n--; W.name[n] = 0; } /* (a letter erased, as the sign-in's fields) */
         else { start_text(0); if (W.isNew) edit_back(); } } /* (empty: Back leaves the name) */
       return 1; }

@@ -3,6 +3,7 @@
    (its first answer is nearly always the one meant), then every installed catalog that searches (Cinemeta's films and
    series when none does), each answering on its own time. */
 #include <SDL2/SDL.h>
+#include "platform/plat.h"
 #include "screens/search.h"
 #include "core/keys.h"
 #include "core/i18n.h"
@@ -212,8 +213,8 @@ static void leave(void) { kbd_stop(); } /* Search keeps its query and results fo
 static int is_lnk(const Item *it) { return !strcmp(it->type, "link"); }
 static const Item *focused(void) { return S.zone == 2 && S.ri < S.items.n && !is_coll(&S.items.items[S.ri]) && !is_lnk(&S.items.items[S.ri]) ? &S.items.items[S.ri] : NULL; } /* (a collection: no title menu) */
 static void ptr_off(void);
-static void kbd_start(void) { S.typing = 1; S.zone = 0; S.kr = -1; S.caretAt = app_now(); SDL_StartTextInput(); fprintf(stderr, "[search] the system keyboard asked for\n"); }
-static void kbd_stop(void) { if (!S.typing) return; S.typing = 0; SDL_StopTextInput(); }
+static void kbd_start(void) { S.typing = 1; S.zone = 0; S.kr = -1; S.caretAt = app_now(); plat_text_begin(S.link[0] ? "" : S.q, 0); fprintf(stderr, "[search] the system keyboard asked for\n"); }
+static void kbd_stop(void) { if (!S.typing) return; S.typing = 0; plat_text_end(); }
 static void typed_crumb(const char *u) { char w[48]; int n = 0; for (const unsigned char *p = (const unsigned char *)u; *p; p++) if ((*p & 0xc0) != 0x80) n++; snprintf(w, sizeof w, "typed %d character%s", n, n == 1 ? "" : "s"); app_breadcrumb(w); } /* (how much, never what) */
 static void text_in(const char *u) { if (!S.typing || !u) return; if (!strcmp(u, "\b")) { type_key(NK + 1); return; } /* (the TV keyboard's delete key: #113) */ typed_crumb(u); if (is_link(u) && strlen(u) > 12) { link_set(u); return; } /* (a link pasted in whole) */ char q[64]; snprintf(q, sizeof q, "%s", S.q); size_t n = strlen(q); for (const char *p = u; *p && n < 40; p++) { unsigned char c = (unsigned char)*p; q[n++] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c; } q[n] = 0; set_q(q); } /* (letters as the on-screen keys type them) */
 /* what a real keyboard types while the system keyboard is not up (a platform that gets it: Android TV's air mice and

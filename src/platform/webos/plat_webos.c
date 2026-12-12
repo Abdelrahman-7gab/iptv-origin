@@ -204,3 +204,7 @@ static void *wbrand_ask(void *a) { (void)a;
   snprintf(wbrand, sizeof wbrand, "%s", b); wyear = model_year(model); fprintf(stderr, "[brand] model \"%s\": %s%s\n", model, *b ? b : "the plain LG lines", wyear ? "" : ", its year unknown"); if (wyear) fprintf(stderr, "[brand] a %d set\n", wyear); free(r); wbrandDone = 1; return NULL; }
 const char *plat_wait_brand(void) { static int asked; if (!asked) { asked = 1; pthread_t t; if (!pthread_create(&t, NULL, wbrand_ask, NULL)) pthread_detach(t); } return wbrandDone ? wbrand : ""; }
 int plat_tv_year(void) { plat_wait_brand(); return wbrandDone ? wyear : 0; } /* (#43: asked with the brand, in the background; 0 until it answers) */
+
+void plat_text_begin(const char *cur, int secret) { (void)cur; (void)secret; SDL_StartTextInput(); }
+void plat_text_end(void) { SDL_StopTextInput(); }
+void plat_text_tick(void) {}

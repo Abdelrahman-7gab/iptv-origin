@@ -75,7 +75,7 @@ static void start(int kind, const char *a, const char *b, const AioSession *s) {
   aio_bg(work, done, j);
 }
 static void busy(const char *m) { L.busy = 1; snprintf(L.busyMsg, sizeof L.busyMsg, "%s", T(m)); L.err[0] = 0; }
-static void stop_typing(void) { if (L.editing) { L.editing = 0; SDL_StopTextInput(); osk_close(&L.osk); } }
+static void stop_typing(void) { if (L.editing) { L.editing = 0; plat_text_end(); osk_close(&L.osk); } }
 static void go(int st, int zone) { stop_typing(); L.st = st; L.gen++; L.busy = 0; L.err[0] = 0; L.zone = zone; }
 
 static AioSession pend; /* the session a sign-in made, while its profiles are asked (AIO is only set at the end) */
@@ -156,6 +156,11 @@ static int zones(int *z) {
   else { const char *nd = L.prof[L.sel].needs; if (strcmp(nd, "pin")) z[n++] = Z_SECRET; if (strstr(nd, "pin")) z[n++] = Z_SPIN; z[n++] = Z_CONTINUE; }
   return n;
 }
+static int is_secret(int z) { return z == Z_PASS || z == Z_PIN || z == Z_SECRET || z == Z_SPIN
+#if SB_IPTV
+  || z == Z_IPWD
+#endif
+  ; }
 static char *field_buf(int z, size_t *cap) {
   switch (z) { case Z_ADDR: *cap = sizeof L.addr; return L.addr; case Z_USER: *cap = sizeof L.user; return L.user; case Z_PASS: *cap = sizeof L.pass; return L.pass;
     case Z_PIN: *cap = sizeof L.pin; return L.pin; case Z_SECRET: *cap = sizeof L.secret; return L.secret; case Z_SPIN: *cap = sizeof L.spin; return L.spin;
@@ -205,7 +210,7 @@ static void iptv_tested(int ok, int lv, int vod, int ser, const char *err, void 
 static void iptv_save(void) { stop_typing(); busy("Testing\xe2\x80\xa6"); L.info[0] = 0; iptv_save_test(&L.ic, iptv_tested, (void *)(intptr_t)L.gen); }
 #endif
 static void press(int z) {
-  size_t cap; if (field_buf(z, &cap)) { L.zone = z; L.editing = 1; if (plat_text_input()) SDL_StartTextInput(); else osk_open(&L.osk); return; }
+  size_t cap; if (field_buf(z, &cap)) { L.zone = z; L.editing = 1; if (plat_text_input()) plat_text_begin(field_buf(z, &cap), is_secret(z)); else osk_open(&L.osk); return; }
   switch (z) {
     case Z_CONNECT: connect_addr(); break;
     case Z_FACES: if (L.st == ST_WHO) pick_profile(); else pick_public(); break;
@@ -289,7 +294,7 @@ static int key(int k) {
   if (L.busy) { if (k == K_BACK) { L.gen++; L.busy = 0; if (L.st == ST_WHO && !L.nprof) back(); } return 1; } /* Back while waiting: give up the step */
   size_t cap; char *buf = field_buf(L.zone, &cap);
   if (L.editing && L.osk.open) { int r = osk_key(&L.osk, k, buf, cap);
-    if (r == 3) { osk_close(&L.osk); SDL_StartTextInput(); return 1; } /* the TV's own keyboard (other languages, a phone's typing): its text comes in text() */
+    if (r == 3) { osk_close(&L.osk); plat_text_begin(buf, is_secret(L.zone)); return 1; } /* the TV's own keyboard (other languages, a phone's typing): its text comes in text() */
     if (r == 2) { if (k == K_BACK) stop_typing(); else field_done(); } else if (!r && k == K_UP) stop_typing(); else if (r) L.err[0] = 0; return 1; } /* (Back on an empty field only puts the keyboard away) */
   if (L.editing) { /* the Mac's keyboard types; the remote's keys end it */
     if (k == K_BACK) { size_t n = strlen(buf); if (n) { n--; while (n && (buf[n] & 0xc0) == 0x80) n--; buf[n] = 0; } else stop_typing(); return 1; }

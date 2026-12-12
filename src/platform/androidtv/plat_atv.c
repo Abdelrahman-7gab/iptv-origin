@@ -286,3 +286,31 @@ void plat_mem_self(int *rssMb, int *swapMb) {
    remote has one); Home's size and layout synced from the LG TV are kept and passed through, never applied here */
 int home_edit_available(void) { return 1; }
 /* (Home Studio as on LG and Samsung: the full face since 1.2.0, home_rows_only() the core's weak 0) */
+
+/* ---- text fields: a real Android text box (TextBox.java) instead of SDL's, see docs/TEXT_INPUT.md ----
+   SDL's Android input connection keeps its own copy of the text, starting empty, and replays each change from Gboard
+   as made-up key presses: the keys reach the app's remote handling too (a stray ":"), and its Backspaces land on the
+   app's caret, not the keyboard's (an old letter changed). Here Android edits real text seeded with the field's own;
+   each change arrives whole and goes to the field as Backspaces and text against what the field holds. */
+static pthread_mutex_t tbMu = PTHREAD_MUTEX_INITIALIZER;
+static char tbNew[1024], tbLast[1024]; static int tbHave, tbDone, tbLeave, tbOn;
+JNIEXPORT void JNICALL Java_app_stremioorigin_tv_MainActivity_nativeTextBox(JNIEnv *e, jclass c, jstring s, jint what) {
+  (void)c; char b[1024]; b[0] = 0; if (what == 0 && s) { const char *u = (*e)->GetStringUTFChars(e, s, NULL); if (u) { snprintf(b, sizeof b, "%s", u); (*e)->ReleaseStringUTFChars(e, s, u); } }
+  pthread_mutex_lock(&tbMu); if (what == 0) { snprintf(tbNew, sizeof tbNew, "%s", b); tbHave = 1; } else if (what == 1) tbDone = 1; else tbLeave = 1; pthread_mutex_unlock(&tbMu); }
+void plat_text_begin(const char *cur, int secret) {
+  pthread_mutex_lock(&tbMu); snprintf(tbLast, sizeof tbLast, "%s", cur ? cur : ""); tbHave = tbDone = tbLeave = 0; tbOn = 1; pthread_mutex_unlock(&tbMu);
+  JNIEnv *e = atv_env(); jmethodID m = atv_method(e, 0, "textBegin", "(Ljava/lang/String;Z)V"); if (!m) return;
+  jstring js = (*e)->NewStringUTF(e, cur ? cur : ""); (*e)->CallStaticVoidMethod(e, atv_class(e, 0), m, js, (jboolean)(secret != 0)); atv_check(e); (*e)->DeleteLocalRef(e, js); }
+void plat_text_end(void) {
+  pthread_mutex_lock(&tbMu); int was = tbOn; tbOn = 0; tbHave = tbDone = tbLeave = 0; pthread_mutex_unlock(&tbMu);
+  if (was) atv_call_int("textEnd", 0); }
+static size_t u8_back(const char *s, size_t i) { while (i && ((unsigned char)s[i] & 0xc0) == 0x80) i--; return i; } /* (a code point's start) */
+void plat_text_tick(void) {
+  char now[1024]; int have, done, leave; pthread_mutex_lock(&tbMu); have = tbHave && tbOn; done = tbDone && tbOn; leave = tbLeave && tbOn; tbHave = tbDone = tbLeave = 0;
+  if (have) snprintf(now, sizeof now, "%s", tbNew); pthread_mutex_unlock(&tbMu);
+  if (have) { size_t p = 0; while (tbLast[p] && tbLast[p] == now[p]) p++; p = u8_back(tbLast, p); /* the same start; the rest of the old text off, the new text on */
+    for (size_t i = strlen(tbLast); i > p; ) { i = u8_back(tbLast, i - 1); app_text("\b"); }
+    if (now[p]) app_text(now + p); snprintf(tbLast, sizeof tbLast, "%s", now); }
+  if (done) { app_key(K_OK, 1, 0); app_key(K_OK, 0, 0); } /* the keyboard's Done / Enter: as the remote's OK on the field */
+  if (leave) { app_key(K_DOWN, 1, 0); app_key(K_DOWN, 0, 0); } /* Back with the keyboard away: typing ends, as an arrow ends it */
+}

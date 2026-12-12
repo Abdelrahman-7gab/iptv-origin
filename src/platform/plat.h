@@ -17,6 +17,12 @@ void plat_window_size(int *w, int *h, Uint32 *flags);
 int plat_map_key(const SDL_KeyboardEvent *e);
 /* 1 when the platform types text for us (a keyboard on the Mac); 0 = the app shows its own keyboard */
 int plat_text_input(void);
+/* a text field takes the system keyboard: cur is what it holds now, secret a password. LG and the Mac: SDL's text input
+   as before. Android: a real (invisible) Android text box seeded with cur, so Gboard, the phone remote and voice edit
+   real text; each change comes back as Backspaces and text against what the field holds (docs/TEXT_INPUT.md) */
+void plat_text_begin(const char *cur, int secret);
+void plat_text_end(void);
+void plat_text_tick(void); /* the drawing thread, every frame: the Android box's changes delivered (no-op elsewhere) */
 /* the device's name for logs ("LG webOS 4.4.2 OLED55C9") */
 const char *plat_device_name(void);
 const char *plat_log_header(void);   /* a line for shared logs about this device (no names): "" where there is nothing (core/applog.c has the default) */

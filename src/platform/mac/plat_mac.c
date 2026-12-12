@@ -60,3 +60,7 @@ int plat_luna_send(const char *uri, const char *payload) { (void)uri; (void)payl
 int plat_panel_lines(void) { return 0; }
 void plat_pointer_visible(int on) { (void)on; }
 int plat_pointer_can_hide(void) { return 1; } /* (the window's own pointer: the app's goes away by itself) */
+
+void plat_text_begin(const char *cur, int secret) { (void)cur; (void)secret; SDL_StartTextInput(); }
+void plat_text_end(void) { SDL_StopTextInput(); }
+void plat_text_tick(void) {}

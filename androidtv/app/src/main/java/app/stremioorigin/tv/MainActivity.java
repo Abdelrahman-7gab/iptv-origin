@@ -338,10 +338,55 @@ public class MainActivity extends SDLActivity {
     /* letters typed on a real keyboard (an air mouse's, a remote's back, a USB or Bluetooth one) while Android's own keyboard
        is not up: SDL drops them then, so they go to the app here (Search starts typing with the first one) */
     private static final java.util.concurrent.ConcurrentLinkedQueue<String> typedQ = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /* ---- a text field's real Android text box (src/platform/androidtv/plat_atv.c, docs/TEXT_INPUT.md): seeded with the
+       field's text; Gboard, the phone remote, voice and a keyboard edit it as any Android app's field; each change goes
+       to the app whole (nativeTextBox 0), Done/Enter as OK (1), Back with the keyboard away as leaving the field (2) ---- */
+    static native void nativeTextBox(String text, int what);
+    static android.widget.EditText box; static volatile boolean boxOn; static boolean boxQuiet;
+    static void textBegin(final String text, final boolean secret) {
+        final MainActivity a = self; if (a == null) return;
+        a.runOnUiThread(() -> {
+            if (box == null) {
+                box = new android.widget.EditText(a); box.setSingleLine(true); box.setAlpha(0f); box.setCursorVisible(false); box.setBackground(null);
+                mLayout.addView(box, new android.view.ViewGroup.LayoutParams(1, 1));
+                box.addTextChangedListener(new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence c, int st, int n, int af) {}
+                    public void onTextChanged(CharSequence c, int st, int b4, int n) {}
+                    public void afterTextChanged(android.text.Editable ed) { if (boxOn && !boxQuiet) try { nativeTextBox(ed.toString(), 0); } catch (UnsatisfiedLinkError x) { } }
+                });
+                box.setOnEditorActionListener((v, id, ev) -> {
+                    if (!boxOn) return false;
+                    if (ev != null && ev.getAction() != KeyEvent.ACTION_DOWN) return true;
+                    try { nativeTextBox(null, 1); } catch (UnsatisfiedLinkError x) { } return true; });
+            }
+            boxOn = true; boxQuiet = true;
+            int t = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_AUTO_CORRECT;
+            box.setInputType(secret ? t | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD : t);
+            box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            String v = text == null ? "" : text; box.setText(v); box.setSelection(v.length()); boxQuiet = false;
+            box.setFocusable(true); box.setFocusableInTouchMode(true); box.requestFocus();
+            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) { im.restartInput(box); im.showSoftInput(box, 0); }
+        });
+    }
+    static void textEnd(int unused) {
+        final MainActivity a = self; if (a == null) return;
+        a.runOnUiThread(() -> {
+            boxOn = false; if (box == null) return;
+            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.hideSoftInputFromWindow(box.getWindowToken(), 0);
+            box.clearFocus(); if (mSurface != null) mSurface.requestFocus();
+        });
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && e.getDevice() != null && e.getDevice().getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+        if (boxOn) { /* typing into the box: Back (the keyboard already away) leaves the field; the box takes the rest a keyboard types */
+            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) { if (e.getAction() == KeyEvent.ACTION_UP) try { nativeTextBox(null, 2); } catch (UnsatisfiedLinkError x) { } return true; }
+            if (k == KeyEvent.KEYCODE_DEL || k == KeyEvent.KEYCODE_FORWARD_DEL || k == KeyEvent.KEYCODE_SPACE || (e.getUnicodeChar() > 0 && k != KeyEvent.KEYCODE_DPAD_CENTER && k != KeyEvent.KEYCODE_ENTER)) return super.dispatchKeyEvent(e);
+        }
+        if (!boxOn && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && e.getDevice() != null && e.getDevice().getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
             int u = e.getUnicodeChar(); if (typedQ.size() < 64) {   /* (a keyboard's letters, digits, space and backspace: a remote's own digit keys are not an alphabetic keyboard's) */
                 if (k == KeyEvent.KEYCODE_DEL) typedQ.add("\b"); else if (u > 0 && (Character.isLetterOrDigit(u) || u == ' ')) typedQ.add(new String(Character.toChars(u))); }
         }
