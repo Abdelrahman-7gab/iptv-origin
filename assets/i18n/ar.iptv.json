@@ -19,5 +19,7 @@
  "Wrong user name or password.": "اسم المستخدم أو كلمة المرور غير صحيحة.",
  "That is not an Xtream Codes server (no user info).": "هذا ليس خادم Xtream Codes (لا توجد معلومات مستخدم).",
  "That address is not an M3U playlist.": "هذا العنوان ليس قائمة M3U.",
- "The playlist has no entries.": "القائمة فارغة."
+ "The playlist has no entries.": "القائمة فارغة.",
+ "Updated": "آخر تحديث",
+ "Updating…": "جارٍ التحديث…"
 }

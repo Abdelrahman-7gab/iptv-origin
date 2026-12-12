@@ -477,10 +477,21 @@ static void topnav_enter_content(void) {
 static void topnav_nudge(void) { nudge_start(&topNav.nudge, K_UP); }
 /* the pill leaves on the key press; the screen follows once the remote rests (150 ms): building a screen in
    the same moment starves the slide, and passing through a tab on the way to another one no longer builds it */
+static int refresh_on(void); static void refresh_act(int i, int b); /* the IPTV refresh button (below) */
 static int topnav_key(int k) {
   if (update_pill_key(k, topNav.idx == NAV_SET)) { topnav_paint(); return 1; }
   topnav_paint();
   /* the face (with profiles): in the clock's glass, after Library; OK opens the other faces, Down goes into the page */
+  if (topNav.idx == NAV_REFRESH) { /* left of the clock: OK fetches the IPTV lists again */
+    if (!refresh_on()) topNav.idx = NAV_LIB;
+    else if (k == K_OK) { refresh_act(0, 0); return 1; }
+    else if (k == K_LEFT) { topNav.idx = NAV_LIB; topnav_paint(); return 1; }
+    else if (k == K_RIGHT) { if (profiles_on()) { topNav.idx = NAV_FACE; topnav_paint(); } else nudge_start(&topNav.nudge, k); return 1; }
+    else if (k == K_DOWN) { Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; topNav.idx = NAV_HOME; for (int j = 2; j < 5; j++) if (chipScr(j) == cur) topNav.idx = j; topnav_enter_content(); return 1; }
+    else { nudge_start(&topNav.nudge, k); return 1; }
+  }
+  if (topNav.idx == NAV_LIB && k == K_RIGHT && refresh_on()) { topnav_flush(1); topNav.idx = NAV_REFRESH; topnav_paint(); return 1; }
+  if (topNav.idx == NAV_FACE && k == K_LEFT && refresh_on()) { topNav.idx = NAV_REFRESH; topnav_paint(); return 1; }
   if (topNav.idx == NAV_FACE) {
     if (!profiles_on()) topNav.idx = NAV_LIB;
     else if (k == K_OK) { whos_strip_open(); return 1; }
@@ -594,6 +605,39 @@ float topnav_editk; /* the Appearance studio (screens/board.c): 0..1 as it opens
 const char *topnav_edit_label = "Appearance"; /* the capsule's words while it is open (English: translated here) */
 /* the tabs' capsule, from its left end to its right (right to left the tabs stand the other way round) */
 static void caps_span(float *x0, float *x1) { int a = app_rtl() ? NAV_LIB : NAV_DISC, b = app_rtl() ? NAV_DISC : NAV_LIB; *x0 = topNav.chipX[a] - 8; *x1 = topNav.chipX[b] + topNav.chipW[b] + 8; }
+#if SB_IPTV
+/* the IPTV lists' refresh: a glass disc left of the clock, turning while the lists are fetched, "Updated 14:05" under it */
+#include "core/iptvaddon.h"
+static int refresh_on(void) { long long at; return iptv_bar_state(&at) >= 0; }
+static void refresh_rect(float *x, float *d) { float ext = profiles_on() ? CLOCK_FACE + CLOCK_IN : 0, W = clockW(), dd = CLOCK_PH, left = SB_W - CLOCK_R - W - CLOCK_PAD - ext - 18 - dd; *d = dd; *x = app_rtl() ? SB_W - left - dd : left; }
+static void refresh_focus(int i, int b) { (void)i; (void)b; if (!topNav.active || topNav.idx != NAV_REFRESH) { topnav_flush(1); topNav.active = 1; topNav.idx = NAV_REFRESH; topnav_paint(); } }
+static void refresh_act(int i, int b) { (void)i; (void)b; refresh_focus(0, 0); iptv_refresh(); }
+static void refresh_draw(void) {
+  long long at; int st = iptv_bar_state(&at); if (st < 0) { if (topNav.idx == NAV_REFRESH) topNav.idx = NAV_LIB; return; }
+  float x, d; refresh_rect(&x, &d); float y = 50 - d / 2; int f = chipFocused(NAV_REFRESH);
+  static Tween lit; tween_to(&lit, f, 0.2f, EASE_CSS_EASE); tween_tick(&lit, DT);
+  if (f) gfx_offset_push(nudge_x(&topNav.nudge), nudge_y(&topNav.nudge));
+  lgSeed = 2; lg_glass(x, y, d, d, d / 2, ACC, 0.85f + 0.3f * lit.v);
+  if (lit.v > 0.004f) { gfx_opacity_push(lit.v); gfx_rrect_v(x, y, d, d, d / 2, WHITE_A(46), WHITE_A(18)); gfx_ring(x, y, d, d, d / 2, 1.5f, WHITE_A(64)); gfx_opacity_pop(); }
+  static double spin0; if (st == 1 && spin0 == 0) spin0 = NOW; if (st != 1) spin0 = 0;
+  float sz = 34 * (1 + 0.12f * lit.v), rot = st == 1 ? (float)fmod((NOW - spin0) * 300.0, 360.0) : 0;
+  icon_draw_rot("g_sync", x + d / 2 - sz / 2, 50 - sz / 2, sz, WHITE_A((int)(210 + 45 * lit.v)), rot);
+  char t[64];
+  if (st == 1) snprintf(t, sizeof t, "%s", T("Updating\xe2\x80\xa6"));
+  else if (!at) t[0] = 0;
+  else { time_t a = (time_t)at, now = time(NULL); struct tm ta, tn; localtime_r(&a, &ta); localtime_r(&now, &tn); char hm[16];
+    if (ta.tm_year == tn.tm_year && ta.tm_yday == tn.tm_yday) app_fmt_hm(ta.tm_hour, ta.tm_min, hm, sizeof hm);
+    else { static const char *const M[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }; snprintf(hm, sizeof hm, "%d %s", ta.tm_mday, T(M[ta.tm_mon])); }
+    snprintf(t, sizeof t, "%s %s", T("Updated"), hm); }
+  if (t[0]) text_draw(t, x + d / 2, y + d + 6, 18, 600, WHITE_A((int)(150 + 80 * lit.v)), 0, 0, ALIGN_CENTER);
+  if (f) gfx_offset_pop();
+  hit_add_nav(x, y, d, d, refresh_focus, refresh_act, NAV_REFRESH, 0);
+}
+#else
+static int refresh_on(void) { return 0; }
+static void refresh_draw(void) {}
+static void refresh_act(int i, int b) { (void)i; (void)b; }
+#endif
 void topnav_draw(void) {
   if (!topNav.laidOut) topnav_paint();
   int signin = SCR == SCR_LOGIN; float pg = revpanel_page_k(); /* the reviews risen into the title page: the bar goes up and away for its buttons */
@@ -662,7 +706,7 @@ void topnav_draw(void) {
   }
   if (lift < 0) gfx_offset_pop();
   if (rv < 1) gfx_opacity_pop();
-  lglass_light(0); if (!welcome_is_open()) { float ck = (1 - ma * ma * (3 - 2 * ma)) * (1 - pg); /* (the studio: the clock stays, a preview of Colour and Clock) */ if (ck < 1) gfx_opacity_push(ck); if (lift < 0) gfx_offset_push(0, lift); clock_draw(); if (lift < 0) gfx_offset_pop(); if (ck < 1) gfx_opacity_pop(); } /* the clock: never faded in with the page (it stays where it is through signing in, the start screen and the guide); away only with the bar for a trailer or the reviews */
+  lglass_light(0); if (!welcome_is_open()) { float ck = (1 - ma * ma * (3 - 2 * ma)) * (1 - pg); /* (the studio: the clock stays, a preview of Colour and Clock) */ if (ck < 1) gfx_opacity_push(ck); if (lift < 0) gfx_offset_push(0, lift); if (!signin && pg < 0.3f) refresh_draw(); clock_draw(); if (lift < 0) gfx_offset_pop(); if (ck < 1) gfx_opacity_pop(); } /* the clock: never faded in with the page (it stays where it is through signing in, the start screen and the guide); away only with the bar for a trailer or the reviews */
 }
 void app_clock_top(void) { extern int welcome_covers(void); if (splash_signed_in() || welcome_covers()) { lglass_light(0); clock_draw(); } } /* (only while the guide really covers the page: a guide left open under a film drew Home's clock over the player's) */ /* over the start screen and the guide: the same clock, in its place */
 

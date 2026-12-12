@@ -12,7 +12,8 @@ int  iptv_conf_get(IptvConf *out);    /* 1 when a provider is set up (out filled
 void iptv_conf_remove(void);          /* the provider, its lists and its cache gone; the addon leaves */
 /* saves c, fetches its lists off the drawing thread; done on the drawing thread: ok, the counts, or why not */
 void iptv_save_test(const IptvConf *c, void (*done)(int ok, int live, int vod, int ser, const char *err, void *ud), void *ud);
-void iptv_refresh(void);              /* the lists fetched again now (in the background) */
+void iptv_refresh(void);
+int iptv_bar_state(long long *at); /* the bar's refresh button: -1 no provider set up, 1 fetching now, 0 idle; at: when the lists were fetched (0 never) */              /* the lists fetched again now (in the background) */
 int  iptv_counts(int *live, int *vod, int *ser); /* what is loaded: 1 loaded, 0 not (yet), -1 fetching */
 int  iptvaddon_serve(const char *url, char **body, size_t *len); /* on a net worker: status, malloc'd body */
 void iptv_probe(void);              /* diagnosis: launch parameter "iptvProbe" */

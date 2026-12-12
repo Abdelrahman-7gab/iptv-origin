@@ -27,28 +27,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
-          UPSTREAM: stremio-origin/webos
         run: |
           set -euo pipefail
-          base=$(tr -d ' \n' < .github/stremio-origin-version)
           newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+          # one line per upstream we build from: repo, the file with the version we are on
+          for pair in "webos:.github/stremio-origin-version" "androidtv:.github/stremio-origin-androidtv-version"; do
+          UPSTREAM="stremio-origin/${pair%%:*}"; P="${pair%%:*}"; base=$(tr -d ' \n' < "${pair#*:}")
           gh release list --repo "$UPSTREAM" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' |
           sort -V | while read -r tag; do
             v=${tag#v}
             newer "$v" "$base" || continue
-            title="stremio-origin $v is out (we are on $base)"
-            if gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"stremio-origin $v is out\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
+            title="stremio-origin $P $v is out (we are on $base)"
+            if gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"stremio-origin $P $v is out\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
               echo "already reported: $v"; continue
             fi
             notes=$(gh release view "$tag" --repo "$UPSTREAM" --json body --jq .body | head -c 60000)
             body=$(printf '%s\n\n%s\n\n%s\n\n### Release notes\n\n%s\n' \
               "[stremio-origin $tag](https://github.com/$UPSTREAM/releases/tag/$tag) was released. This app is built on $base." \
               "Changes: https://github.com/$UPSTREAM/compare/v$base...$tag" \
-              "To update: merge their changes into our tree (keep our AIOStreams/IPTV files and edits), build both flavours, test on a TV, then set \`.github/stremio-origin-version\` to \`$v\`." \
+              "To update: merge their changes into our tree (keep our AIOStreams/IPTV files and edits), build both flavours, test on a TV, then set \`${pair#*:}\` to \`$v\`." \
               "$notes")
             if [ -n "$DRY_RUN" ]; then echo "== $title"; echo "$body"; continue; fi
             gh label create upstream-update --repo "$GITHUB_REPOSITORY" --color 5319e7 --description "A new upstream release" 2>/dev/null || true
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label upstream-update --body "$body"
+          done
           done
       - name: Keep this schedule alive
         # GitHub turns off scheduled workflows after 60 days without repository activity; re-enabling resets that timer.

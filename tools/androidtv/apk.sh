@@ -4,7 +4,7 @@
 # armeabi-v7a); Android installs the one the device runs.
 # Usage: [IPTV=1] tools/androidtv/apk.sh [debug|release]
 #   (after tools/build.sh atv-arm64 AND tools/build.sh atv-armv7, with the same IPTV=; IPTV=1: the Bundled IPTV build,
-#   same application id, label "AIOStreams Bundled IPTV")
+#   same application id, label "AIOStreams Origin IPTV")
 # Tools, all overridable: ANDROID_HOME (default ~/Library/Android/sdk), GRADLE (default: gradle on PATH), JAVA_HOME (a JDK
 # 17-23; else SDKMAN's current one or /usr/libexec/java_home), ATV_KEYS (the release keystore's folder, default
 # ~/origin-build/android/keys: tv.jks + tv.properties, created on the first release build, never in the repo)

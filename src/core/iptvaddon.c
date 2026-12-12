@@ -261,6 +261,7 @@ void iptv_conf_remove(void) {
   char p[1200]; cpath(p, sizeof p, "iptv.json");
   pthread_mutex_lock(&mu); memset(&conf, 0, sizeof conf); confOk = 0; db_free(db); db = NULL; unlink(p); cache_drop(); pthread_mutex_unlock(&mu);
   fprintf(stderr, "[iptv] provider removed\n"); changed_main(); }
+int iptv_bar_state(long long *at) { pthread_mutex_lock(&mu); conf_read_locked(); int st = confOk > 0 ? (fetching ? 1 : 0) : -1; *at = db ? (long long)db->at : 0; pthread_mutex_unlock(&mu); return st; }
 void iptv_refresh(void) { pthread_mutex_lock(&mu); conf_read_locked(); if (confOk > 0) start_locked(0, NULL, NULL); pthread_mutex_unlock(&mu); }
 int iptv_counts(int *l, int *v, int *s) { pthread_mutex_lock(&mu); int r = db ? 1 : fetching ? -1 : 0; *l = db ? db->e[K_LIVE].n : 0; *v = db ? db->e[K_VOD].n : 0; *s = db ? db->e[K_SER].n : 0; if (db && fetching) r = -1; pthread_mutex_unlock(&mu); return r; }
 /* under mu: the lists in memory, else the disk copy, and a fetch when they are old or missing */

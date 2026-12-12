@@ -464,7 +464,7 @@ static void draw(void) {
       } else { /* the app's mark and what this is */
         y = by + boxH / 2 - 190; static char logo[600]; if (!logo[0]) snprintf(logo, sizeof logo, "file://%s/logo.png", plat_asset_dir());
         float asp; GLuint t = img_get(logo, 240, 240, &asp); if (t) gfx_image(t, lcx - 90, y, 180, 180 / (asp > 0 ? asp : 1), 0, WHITE_A(255), 0, 0, 1, 1); y += 200;
-        text_draw("AIOStreams", lcx, y, 48, 800, WHITE_A(255), -0.6f, 0, ALIGN_CENTER); y += text_line_height(48) + 12;
+        text_draw("AIOStreams Origin", lcx, y, 48, 800, WHITE_A(255), -0.6f, 0, ALIGN_CENTER); y += text_line_height(48) + 12;
         text_draw_wrapped(T(L.st == ST_ADDR ? "Connect this TV to your AIOStreams server. The address stays on this TV." : "Quick Connect is off on this server: sign in with your password."), lcx, y, lW, 3, 24, 400, WHITE_A(191), 0, ALIGN_CENTER, 34);
       }
       gfx_offset_pop(); gfx_opacity_pop();
