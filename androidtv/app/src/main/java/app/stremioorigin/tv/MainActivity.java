@@ -360,7 +360,7 @@ public class MainActivity extends SDLActivity {
                     try { nativeTextBox(null, 1); } catch (UnsatisfiedLinkError x) { } return true; });
             }
             boxOn = true; boxQuiet = true;
-            int t = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_AUTO_CORRECT;
+            int t = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
             box.setInputType(secret ? t | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD : t);
             box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             String v = text == null ? "" : text; box.setText(v); box.setSelection(v.length()); boxQuiet = false;
